@@ -1,6 +1,6 @@
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Copy, Share2, BookmarkPlus, Bookmark, ChevronLeft, ChevronRight } from "lucide-react";
 import { Use_App } from "@Web/Context/App";
 import { Use_Bookmarks } from "@/Hook/Use-Bookmarks";

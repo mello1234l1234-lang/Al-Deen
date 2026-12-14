@@ -3,11 +3,9 @@ import { flushSync } from "react-dom";
 import { motion } from "framer-motion";
 import { Class_Names } from "@/Library/Utility";
 import { Use_UI } from "@Web/Context/UI";
-import { Use_App } from "@Web/Context/App";
 import {
   Use_Page_Transition_Optional,
   Use_Transition_Navigate,
-  Page_Transition_Settings,
 } from "../Page_Transition/Index";
 import {
   Button_Variant,
@@ -22,7 +20,6 @@ export interface Button_Properties {
   Icon?: React.ReactNode;
   On_Click?: (Event?: React.MouseEvent<HTMLDivElement>) => void;
 
-  // Navigatie met paginatransitie. Beide namen werken.
   Navigate_To?: string;
   Path?: string;
   Transition_Border_Radius?: number;
@@ -31,11 +28,8 @@ export interface Button_Properties {
   Width?: number;
   Variant?: Button_Variant;
 
-  // Overschrijft het thema voor alleen deze knop.
   Theme?: Theme_Mode;
 
-  // true: de knop toont de hover-staat (incl. fluid-effect) zonder dat er
-  // gehoverd wordt, bijv. de edit-knop terwijl er bewerkt wordt.
   Active?: boolean;
 
   Color?: string;
@@ -46,21 +40,10 @@ export interface Button_Properties {
   "aria-label"?: string;
 }
 
-// Gooey en Fluid zijn in Configuration.ts samengevoegd tot één veld (Gooey) per
-// state: dat object stuurt zowel het SVG-blur/contrast-filter als de canvas-
-// druppelanimatie aan. In plaats van deze defaults hier los te dupliceren (en
-// weer te laten verouderen), pakken we gewoon een volledig ingevulde variant
-// uit de canonieke Default_Button_Configuration.
 const Default_Fluid: Gooey_Configuration =
   Default_Button_Configuration.Light.Primary.Hover.Gooey;
 
-// Vangnet: als On_Settled om wat voor reden dan ook nooit komt,
-// gaat het Fluid-effect na deze tijd (ms) alsnog uit.
 const FLUID_FALLBACK_TIMEOUT = 1500;
-
-// Het gooey-filter (blur + contrast-drempel) laat kleine ronde vormen krimpen
-// met ongeveer Blur² / (2 × straal). Voor icon-only knoppen begrenzen we de
-// blur, zodat de vorm bij hover op maat blijft.
 const GOOEY_MAX_BLUR_FOR_ICON = 5;
 
 export const Button: React.FC<Button_Properties> = ({
@@ -84,11 +67,9 @@ export const Button: React.FC<Button_Properties> = ({
 }) => {
   const [Is_Hovered, Set_Is_Hovered] = useState(false);
   const [Is_Pressed, Set_Is_Pressed] = useState(false);
-  // True zolang de Fluid-body zichtbaar is (hover + de uitrust-animatie na afhoveren).
   const [Is_Fluid_Active, Set_Is_Fluid_Active] = useState(false);
   const [Measured_Width, Set_Measured_Width] = useState<number>(Width || 180);
   const Container_Reference = useRef<HTMLDivElement>(null);
-  // Hover-staat: echte hover OF de Active-prop.
   const Is_Visually_Active = Active || Is_Hovered;
   const Is_Hovered_Reference = useRef(false);
   Is_Hovered_Reference.current = Is_Visually_Active;
@@ -96,32 +77,22 @@ export const Button: React.FC<Button_Properties> = ({
 
   const Filter_Identifier = useId().replace(/:/g, "");
 
-  /* -------------------------------------------------------------- */
-  /* Navigatie en paginatransitie                                   */
-  /* -------------------------------------------------------------- */
-
-  // Buiten de provider is dit undefined en navigeert de knop zonder animatie.
   const Transition = Use_Page_Transition_Optional();
   const Transition_Navigate = Use_Transition_Navigate();
   const Destination = Navigate_To ?? Path;
 
+  // Configuratie en actief thema komen uit dezelfde UI-context.
+  // Zonder UI-provider vallen we terug op Light met de standaardkleuren.
   let Button_Customization = null;
+  let Resolved_Theme: Theme_Mode = "Light";
   try {
     const UI = Use_UI();
     Button_Customization = UI?.Button_Customization ?? null;
+    Resolved_Theme = UI?.Resolved_Theme ?? "Light";
   } catch {}
 
-  const { Thema } = Use_App();
-
-  // Volgorde: Theme-prop op de knop, dan "Dark" als de pagina op de blijvende
-  // zwarte laag staat, dan het globale thema.
   const Active_Theme_Key: Theme_Mode =
-    Theme ??
-    (Transition?.Is_Covered
-      ? "Dark"
-      : Thema === "dark"
-      ? "Dark"
-      : "Light");
+    Theme ?? (Transition?.Is_Covered ? "Dark" : Resolved_Theme);
 
   const Current_State_Key: Button_State = Is_Pressed
     ? "Active"
@@ -138,12 +109,7 @@ export const Button: React.FC<Button_Properties> = ({
   const Resolved_Has_Border = Configuration?.Has_Border ?? false;
   const Resolved_Border_Color = Configuration?.Border_Color || "transparent";
 
-  /* -------------------------------------------------------------- */
-  /* Klik: gewoon, of navigeren met transitie                       */
-  /* -------------------------------------------------------------- */
-
   const Handle_Click = (Event: React.MouseEvent<HTMLDivElement>) => {
-    // Geen bestemming: een gewone knop.
     if (!Destination) {
       On_Click?.(Event);
       return;
@@ -164,47 +130,41 @@ export const Button: React.FC<Button_Properties> = ({
     On_Click?.(Event);
 
     Transition_Navigate(
-      Destination,
-      Container_Reference.current,
-      typeof Label === "string" ? Label : "",
-      Transition_Border_Radius ?? Resolved_Border_Radius
-    );
+  Destination,
+  Container_Reference.current,
+  typeof Label === "string" ? Label : "",
+  {
+    Variant,
+    Theme: Active_Theme_Key,
+    State: Current_State_Key,
+    Color,
+    Text_Color,
+    Border_Radius: Transition_Border_Radius,
+  }
+);
   };
 
-  // --- Fluid / Gooey -------------------------------------------------------
-  // Fluid_Wanted: staat het Gooey-effect (filter + canvas-body) aan in de
-  // HUIDIGE state (Normal/Hover/Active)?
   const Fluid_Wanted = !!Configuration?.Gooey?.Enabled;
 
-  // Onthoud de laatste actieve Gooey-config. Na het afhoveren valt de state terug
-  // naar Normal (waar Gooey uit kan staan), maar de uitrust-animatie moet nog
-  // met de hover-config afgemaakt worden.
   if (Fluid_Wanted && Configuration?.Gooey) {
     Last_Fluid_Configuration_Reference.current = Configuration.Gooey;
   }
 
-  // Zodra het effect gewenst is én de knop gehoverd wordt: body zichtbaar maken.
-  // (setState tijdens render is toegestaan voor de eigen component; React
-  // rendert meteen opnieuw, vóór de commit, dus zonder tussenframe.)
   if (Fluid_Wanted && Is_Visually_Active && !Is_Fluid_Active) {
     Set_Is_Fluid_Active(true);
   }
 
-  // Blijft gemount zolang het gewenst is OF de animatie nog uitrust.
   const Show_Fluid = Fluid_Wanted || Is_Fluid_Active;
 
   const Fluid_Configuration_Data: Gooey_Configuration =
     (Fluid_Wanted ? Configuration?.Gooey : Last_Fluid_Configuration_Reference.current) ??
     Default_Fluid;
 
-  // Wordt door Fluid aangeroepen als het canvas leeg is. flushSync zorgt dat de
-  // solide achtergrond in dezelfde frame terugkomt als waarin het canvas leeg wordt.
   const Handle_Fluid_Settled = useCallback(() => {
     if (Is_Hovered_Reference.current) return;
     flushSync(() => Set_Is_Fluid_Active(false));
   }, []);
 
-  // Vangnet voor het geval On_Settled nooit komt.
   useEffect(() => {
     if (!Is_Visually_Active && Is_Fluid_Active) {
       const Timeout_Identifier = setTimeout(
@@ -215,12 +175,8 @@ export const Button: React.FC<Button_Properties> = ({
     }
   }, [Is_Visually_Active, Is_Fluid_Active]);
 
-  // Achtergrond is alleen transparant zolang de Fluid-body zelf tekent.
   const Body_Is_Drawn = Is_Fluid_Active && Fluid_Configuration_Data.Draw_Body;
-  // Het Gooey-filter is nu hetzelfde veld als Fluid_Wanted, dus dit valt samen
-  // met Show_Fluid (gewenst, of nog aan het uitrusten na afhoveren).
   const Use_Gooey_Filter = Show_Fluid;
-  // -----------------------------------------------------------------------
 
   const Padding = Configuration?.Padding ?? {
     Top: 12,
@@ -240,7 +196,6 @@ export const Button: React.FC<Button_Properties> = ({
     Size === "sm" ? 32 : Size === "lg" ? 48 : Size === "icon" ? 48 : Height;
   const Actual_Width = Is_Icon_Only ? (Width ?? Actual_Height) : Width;
 
-  // Blur voor het gooey-filter: voor icon-only knoppen begrensd (zie boven).
   const Filter_Blur = Is_Icon_Only
     ? Math.min(Fluid_Configuration_Data.Blur, GOOEY_MAX_BLUR_FOR_ICON)
     : Fluid_Configuration_Data.Blur;
@@ -254,11 +209,13 @@ export const Button: React.FC<Button_Properties> = ({
         Set_Measured_Width(Bounding_Rectangle.width);
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Label, Icon, Size, Padding_Key]);
+  }, [Label, Icon, Size, Padding_Key, Width]);
 
   const Resolved_Aria_Label =
     Aria_Label || (typeof Label === "string" ? Label : undefined);
+
+  const Glass_Backdrop_Filter = Configuration?.Glass_Backdrop_Filter || "";
+  const Glass_Inner_Shadow = Configuration?.Glass_Inner_Shadow || "";
 
   return (
     <div className="relative inline-block w-full">
@@ -329,6 +286,7 @@ export const Button: React.FC<Button_Properties> = ({
           border: Resolved_Has_Border
             ? `2px solid ${Resolved_Border_Color}`
             : "none",
+          boxShadow: Configuration?.Shadow || "none",
           paddingTop: `${Padding.Top}px`,
           paddingRight: `${Padding.Right}px`,
           paddingBottom: `${Padding.Bottom}px`,
@@ -341,10 +299,8 @@ export const Button: React.FC<Button_Properties> = ({
             Fluid_Configuration_Data.Enabled && !Show_Fluid
               ? `url(#gooey-filter-${Filter_Identifier})`
               : "none",
-          // Bewust GEEN transition op background-color: een fade van transparant
-          // naar solide veroorzaakte de flikker bij het afhoveren.
           transition:
-            "width 150ms ease, height 150ms ease, border-radius 150ms ease",
+            "width 150ms ease, height 150ms ease, border-radius 150ms ease, box-shadow 0.2s ease",
           ...Style_Properties,
         }}
         onMouseEnter={() => Set_Is_Hovered(true)}
@@ -364,6 +320,40 @@ export const Button: React.FC<Button_Properties> = ({
         }}
         onClick={Handle_Click}
       >
+        {/* Glaslaag 1: tint en blur. Staat los van de binnenschaduw. */}
+        {Glass_Backdrop_Filter && (
+          <span
+            aria-hidden="true"
+            data-layer="before"
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 0,
+              borderRadius: "inherit",
+              backgroundColor: "rgba(255, 255, 255, 0.1)",
+              backdropFilter: Glass_Backdrop_Filter,
+              WebkitBackdropFilter: Glass_Backdrop_Filter,
+              pointerEvents: "none",
+            }}
+          />
+        )}
+
+        {/* Glaslaag 2: binnenschaduw */}
+        {Glass_Inner_Shadow && (
+          <span
+            aria-hidden="true"
+            data-layer="after"
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 1,
+              borderRadius: "inherit",
+              boxShadow: Glass_Inner_Shadow,
+              pointerEvents: "none",
+            }}
+          />
+        )}
+
         <span
           style={{
             position: "relative",

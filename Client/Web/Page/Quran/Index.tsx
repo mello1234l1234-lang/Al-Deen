@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Filter } from "@Web/Component/Quran/Filter";
 import { Surah_Grid } from "@Web/Component/Quran/Surah-Grid";
 import { Filter as FilterIcon, ChevronDown } from "lucide-react";

@@ -12,7 +12,7 @@ export type Settings_Category =
   | "accessibility";
 
 export type Account_Subcategory = "profile" | "Bookmarks" | "Notes" | "History";
-export type Appearance_Subcategory = "General" | "Button";
+export type Appearance_Subcategory = "General" | "Button" | "Page_Transition";
 export type Aid_Subcategory = "Prayer-Times" | "Dua";
 export type Quran_Subcategory = ""
 export type Hadith_Subcategory =

@@ -3,7 +3,7 @@ import { useMemo, useRef } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Page_View } from "@Web/Component/Quran/Layout/Page/View";
 import { Ayah_List } from "@Web/Component/Quran/Layout/Ayah/List";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Use_App, type Quran_Font_Family } from "@Web/Context/App";
 import { AlertCircle } from "lucide-react";
 import { Alert, Alert_Description } from "@Web/Component/UI/Alert";

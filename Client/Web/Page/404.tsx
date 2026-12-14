@@ -1,6 +1,6 @@
 import { useLocation, Link } from "react-router-dom";
 import { useEffect } from "react";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Home, Search, Book } from "lucide-react";
 import { Use_Translation } from "@/Hook/Use-Translation";
 import { Button } from "@Web/Component/UI/Button";

@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
-import Settings, { Get_End_Rect } from "./Settings";
+import type { ReactNode } from "react";
 import { Use_Page_Transition } from "./Provider";
+import { Page_Transition_Types } from "./Type/Index";
+import { Use_UI } from "@Web/Context/UI";
 
-// Tekent de blijvende zwarte laag onder de paginainhoud. De laag is `fixed`,
-// zodat hij op exact dezelfde plek staat als de overlay op het einde.
-// Op een "covered" pagina krijgt de wrapper de class `dark` en een witte
-// tekstkleur, zodat tekst leesbaar blijft op de zwarte laag.
+// Tekent de blijvende laag onder de paginainhoud, via het gekozen type.
+// Op een "covered" pagina krijgt de wrapper de class `dark` of `light`
+// (afhankelijk van de laagkleur) en de juiste tekstkleur.
 export const Page_Transition_Viewport = ({
   children,
   className,
@@ -13,46 +13,33 @@ export const Page_Transition_Viewport = ({
   children: ReactNode;
   className?: string;
 }) => {
-  const { Is_Covered } = Use_Page_Transition();
+  const { Is_Covered, Cover_Is_Dark, Cover_Theme } = Use_Page_Transition();
+  const { Resolved_Theme, Page_Transition_Type, Page_Transition_Customization } =
+    Use_UI();
 
-  // Herberekenen bij resize (header-hoogte hangt van de breedte af).
-  const [, Set_Tick] = useState(0);
+  const Type_Module = Page_Transition_Types[Page_Transition_Type];
+  // Zelfde thema als de provider gebruikt, zodat cover, overlay en tekst
+  // altijd dezelfde configuratie delen en meebewegen met het gekozen thema.
+  const Configuration =
+    Page_Transition_Customization[Cover_Theme ?? Resolved_Theme][
+      Page_Transition_Type
+    ];
+  const Cover_Layer = Type_Module.Cover_Layer;
 
-  useEffect(() => {
-    const On_Resize = () => Set_Tick((Tick) => Tick + 1);
-    window.addEventListener("resize", On_Resize);
-    return () => window.removeEventListener("resize", On_Resize);
-  }, []);
-
-  const Rect = Get_End_Rect();
+  const Theme_Class = Is_Covered ? (Cover_Is_Dark ? "dark" : "light") : "";
 
   return (
     <div
-      className={`${className ?? ""} ${Is_Covered ? "dark" : ""}`.trim()}
+      className={`${className ?? ""} ${Theme_Class}`.trim()}
       data-covered={Is_Covered ? "true" : "false"}
       style={{
         position: "relative",
         display: "flex",
         flexDirection: "column",
-        color: Is_Covered ? "#ffffff" : undefined,
+        color: Is_Covered ? Type_Module.Get_Text_Color(Configuration) : undefined,
       }}
     >
-      {Is_Covered && (
-        <div
-          aria-hidden
-          style={{
-            position: "fixed",
-            left: Rect.X,
-            top: Rect.Y,
-            width: Rect.Width,
-            height: Rect.Height,
-            borderRadius: Settings.Border_Radius_End,
-            backgroundColor: Settings.End_Color,
-            pointerEvents: "none",
-            zIndex: 0,
-          }}
-        />
-      )}
+      {Is_Covered && <Cover_Layer Configuration={Configuration} />}
 
       <div
         style={{

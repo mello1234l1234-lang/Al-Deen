@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Container } from "@Web/Component/UI/Container";
 import { Button } from "@Web/Component/UI/Button";
 import { Use_Admin } from "@Web/Context/Admin";

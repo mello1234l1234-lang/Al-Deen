@@ -1,4 +1,4 @@
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Button } from "@Web/Component/UI/Button";
 import { Textarea } from "@Web/Component/UI/Textarea";
 import { Input } from "@Web/Component/UI/Input";

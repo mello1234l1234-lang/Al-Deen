@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { Container } from "@Web/Component/UI/Container";
 import { Button } from "@Web/Component/UI/Button";

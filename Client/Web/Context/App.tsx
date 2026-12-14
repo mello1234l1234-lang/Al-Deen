@@ -20,26 +20,9 @@ export interface Course {
 }
 
 // "auto" (Quran-app) is een alias van "system" (taal-app)
-export type Theme_Choice = "light" | "dark" | "system" | "auto";
 export type Text_Size = "sm" | "md" | "lg";
 export type Filter_Type = "all" | "Marked" | "favorites" | "custom";
 
-export type ButtonVariant = "primary" | "secondary";
-export type ButtonState = "normal" | "hover" | "active";
-
-export interface ButtonStateConfig {
-  bgColor: string;
-  textColor: string;
-  borderRadius: number;
-  hasBorder: boolean;
-  borderColor: string;
-}
-
-export type ButtonCustomizationMap = {
-  [key in ButtonVariant]: {
-    [key in ButtonState]: ButtonStateConfig;
-  };
-};
 
 export interface Active_Recall {
   Scope: Recall_Scope;
@@ -58,10 +41,6 @@ interface App_State {
   Introduction_Completed: boolean;
   courses: Course[];
   reviews: Review_State[];
-  theme: Theme_Choice;
-  textSize: Text_Size;
-  High_Contrast: boolean;
-  buttonCustomization: ButtonCustomizationMap;
   Recall_Queue: Recall_Item[];
   Browse_Path: string[];
   Active_Recall: Active_Recall | null;
@@ -278,16 +257,6 @@ interface Quran_Context_Type {
   Record_Audio_Enabled: boolean;
   Set_Record_Audio_Enabled: (value: boolean) => void;
   Hifz: Hifz_Progress;
-
-  // Accessibility (High_Contrast zit in de gedeelde app-state)
-  Reduce_Motion: boolean;
-  Set_Reduce_Motion: (v: boolean) => void;
-  Underline_Links: boolean;
-  Set_Underline_Links: (v: boolean) => void;
-  Screen_Reader_Hints: boolean;
-  Set_Screen_Reader_Hints: (v: boolean) => void;
-  UI_Text_Scale: number; // 0.85 - 1.5
-  Set_UI_Text_Scale: (v: number) => void;
 }
 
 /* ============================================================================
@@ -314,18 +283,8 @@ interface App_Context_Type extends App_State, Quran_Context_Type {
   Remove_Course: (Course_Name: string) => void;
 
   // Gedeeld (theme / contrast / settings-sidebar)
-  Set_Theme: (t: Theme_Choice) => void;
-  Set_Text_Size: (t: Text_Size) => void;
-  Set_High_Contrast: (v: boolean) => void;
   Is_Settings_Sidebar_Open: boolean;
   Set_Settings_Sidebar_Open: (open: boolean) => void;
-
-  Update_Button_Customization: (
-    variant: ButtonVariant,
-    state: ButtonState,
-    key: keyof ButtonStateConfig,
-    value: any
-  ) => void;
 
   Add_Recall_Item: (item: Recall_Item) => void;
   Remove_Recall_Item: (id: string) => void;
@@ -362,19 +321,6 @@ export function Use_App() {
    DEFAULTS & STORAGE — Taal-app
    ========================================================================== */
 
-const Default_Button_Customization: ButtonCustomizationMap = {
-  primary: {
-    normal: { bgColor: "#ffffff", textColor: "#0f172a", borderRadius: 24, hasBorder: false, borderColor: "#ffffff" },
-    hover:  { bgColor: "#f1f5f9", textColor: "#0f172a", borderRadius: 24, hasBorder: false, borderColor: "#ffffff" },
-    active: { bgColor: "#e2e8f0", textColor: "#0f172a", borderRadius: 24, hasBorder: false, borderColor: "#ffffff" },
-  },
-  secondary: {
-    normal: { bgColor: "#1e293b", textColor: "#ffffff", borderRadius: 24, hasBorder: false, borderColor: "#334155" },
-    hover:  { bgColor: "#334155", textColor: "#ffffff", borderRadius: 24, hasBorder: false, borderColor: "#334155" },
-    active: { bgColor: "#475569", textColor: "#ffffff", borderRadius: 24, hasBorder: false, borderColor: "#334155" },
-  },
-};
-
 const Default_State: App_State = {
   Is_Authenticated: false,
   user: null,
@@ -384,10 +330,6 @@ const Default_State: App_State = {
   Introduction_Completed: false,
   courses: [],
   reviews: [],
-  theme: "system",
-  textSize: "md",
-  High_Contrast: false,
-  buttonCustomization: Default_Button_Customization,
   Recall_Queue: [],
   Browse_Path: [],
   Active_Recall: null,
@@ -487,12 +429,6 @@ interface Persisted_Settings {
   Reading_Idle_Timeout: number;
   Reading_Save_Interval: number;
   Reading_Tracking_Enabled: boolean;
-
-  // Accessibility
-  Reduce_Motion: boolean;
-  Underline_Links: boolean;
-  Screen_Reader_Hints: boolean;
-  UI_Text_Scale: number;
 }
 
 const Defaults: Persisted_Settings = {
@@ -576,22 +512,8 @@ const Defaults: Persisted_Settings = {
   Reading_Idle_Timeout: 60, // seconden
   Reading_Save_Interval: 10, // seconden
   Reading_Tracking_Enabled: true,
-
-  // Accessibility defaults
-  Reduce_Motion: false,
-  Underline_Links: false,
-  Screen_Reader_Hints: false,
-  UI_Text_Scale: 1,
 };
 
-// Ruwe, oude Quran-instellingen (voor migratie van theme / High_Contrast naar de gedeelde state)
-function Read_Legacy_Quran_Raw(): { theme?: Theme_Choice; High_Contrast?: boolean } {
-  try {
-    const saved = localStorage.getItem(Storage_Key);
-    if (saved) return JSON.parse(saved) ?? {};
-  } catch {}
-  return {};
-}
 
 function Load_Settings(): Persisted_Settings {
   try {
@@ -622,11 +544,6 @@ function Load_Active_Translation_IDs(): string[] {
 
 function Load_App_State(): App_State {
   const URL_Path = typeof window !== "undefined" ? URL_To_Browse_Path(window.location.pathname) : null;
-  const Legacy = Read_Legacy_Quran_Raw();
-
-  let base: App_State;
-  let saved_has_theme = false;
-  let saved_has_contrast = false;
 
   const saved = localStorage.getItem(App_Storage_Key);
   if (saved) {
@@ -635,55 +552,26 @@ function Load_App_State(): App_State {
       streak, xp, lastPracticeDate,
       practiceScope, pathProgress, exerciseStats,
       Is_Settings_Sidebar_Open: _ignored,
+      textSize: _textSize,
+      High_Contrast: _highContrast,
+      buttonCustomization: _buttons,
       ...clean
     } = parsed;
-    saved_has_theme = clean.theme !== undefined;
-    saved_has_contrast = clean.High_Contrast !== undefined;
 
     const merged: App_State = {
       ...Default_State,
       ...clean,
       Selected_Concept: "language",
-      // Fallback als de opgeslagen staat nog geen buttonCustomization bevat
-      buttonCustomization: clean.buttonCustomization
-        ? { ...Default_Button_Customization, ...clean.buttonCustomization }
-        : Default_Button_Customization,
     };
     merged.courses = (merged.courses ?? []).filter((c: Course) => c.concept === "language");
     merged.Recall_Queue = Array.isArray(merged.Recall_Queue) ? merged.Recall_Queue : [];
     merged.Browse_Path = URL_Path ?? (Array.isArray(merged.Browse_Path) ? merged.Browse_Path : []);
     merged.Active_Recall = merged.Active_Recall ?? null;
     merged.Recall_Return_Path = merged.Recall_Return_Path ?? null;
-    base = merged;
-  } else {
-    base = URL_Path ? { ...Default_State, Browse_Path: URL_Path } : Default_State;
+    return merged;
   }
 
-  // Eenmalige migratie: gebruik oude Quran-voorkeuren als de gedeelde state ze nog niet had
-  if (!saved_has_theme && Legacy.theme) base = { ...base, theme: Legacy.theme };
-  if (!saved_has_contrast && typeof Legacy.High_Contrast === "boolean") {
-    base = { ...base, High_Contrast: Legacy.High_Contrast };
-  }
-  return base;
-}
-
-/* ============================================================================
-   APPEARANCE (gedeeld: theme + text size + contrast)
-   ========================================================================== */
-
-function Apply_Appearance(theme: Theme_Choice, textSize: Text_Size, hc: boolean) {
-  const root = document.documentElement;
-  const Prefers_Dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const Follows_System = theme === "system" || theme === "auto";
-  const Is_Dark = theme === "dark" || (Follows_System && Prefers_Dark);
-
-  // Quran-CSS gebruikt ook een "light" class, taal-CSS alleen "dark"
-  root.classList.toggle("dark", Is_Dark);
-  root.classList.toggle("light", !Is_Dark);
-  root.classList.toggle("hc", hc);
-  root.classList.toggle("high-contrast", hc);
-  root.classList.remove("text-sm", "text-md", "text-lg");
-  root.classList.add(`text-${textSize}`);
+  return URL_Path ? { ...Default_State, Browse_Path: URL_Path } : Default_State;
 }
 
 /* ============================================================================
@@ -740,18 +628,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", Handle_Pop_State);
   }, []);
 
-  // Theme / text size / contrast
-  useEffect(() => {
-    Apply_Appearance(state.theme, state.textSize, state.High_Contrast);
-  }, [state.theme, state.textSize, state.High_Contrast]);
-
-  useEffect(() => {
-    if (state.theme !== "system" && state.theme !== "auto") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = () => Apply_Appearance(state.theme, state.textSize, state.High_Contrast);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, [state.theme, state.textSize, state.High_Contrast]);
 
   const Ensure_Course = (s: App_State, From_Language: string): App_State => {
     const To_Language =
@@ -798,9 +674,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
   const logout = () => {
     setState((s) => ({
       ...Default_State,
-      theme: s.theme,
-      textSize: s.textSize,
-      High_Contrast: s.High_Contrast,
     }));
   };
 
@@ -895,30 +768,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
     });
   };
 
-  const Set_Theme = (theme: Theme_Choice) => setState((s) => ({ ...s, theme }));
-  const Set_Text_Size = (textSize: Text_Size) => setState((s) => ({ ...s, textSize }));
-  const Set_High_Contrast = (High_Contrast: boolean) => setState((s) => ({ ...s, High_Contrast }));
-
-  const Update_Button_Customization = (
-    variant: ButtonVariant,
-    stateKey: ButtonState,
-    key: keyof ButtonStateConfig,
-    value: any
-  ) => {
-    setState((s) => ({
-      ...s,
-      buttonCustomization: {
-        ...s.buttonCustomization,
-        [variant]: {
-          ...s.buttonCustomization[variant],
-          [stateKey]: {
-            ...s.buttonCustomization[variant][stateKey],
-            [key]: value,
-          },
-        },
-      },
-    }));
-  };
 
   const Add_Recall_Item = (item: Recall_Item) =>
     setState((s) => {
@@ -1070,21 +919,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
   const [Hide_Verse_Markers, Set_Hide_Ayah_Markers] = useState(initial.Hide_Verse_Markers);
   const [Record_Audio_Enabled, Set_Record_Audio_Enabled] = useState(initial.Record_Audio_Enabled);
 
-  // Accessibility
-  const [Reduce_Motion, Set_Reduce_Motion] = useState(initial.Reduce_Motion);
-  const [Underline_Links, Set_Underline_Links] = useState(initial.Underline_Links);
-  const [Screen_Reader_Hints, Set_Screen_Reader_Hints] = useState(initial.Screen_Reader_Hints);
-  const [UI_Text_Scale, Set_UI_Text_Scale] = useState<number>(initial.UI_Text_Scale);
-
-  // Accessibility classes + text scale op <html> (High_Contrast wordt in Apply_Appearance gedaan)
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("reduce-motion", Reduce_Motion);
-    root.classList.toggle("underline-links", Underline_Links);
-    root.classList.toggle("sr-hints", Screen_Reader_Hints);
-    root.style.setProperty("--ui-text-scale", String(UI_Text_Scale));
-  }, [Reduce_Motion, Underline_Links, Screen_Reader_Hints, UI_Text_Scale]);
-
   /* ---------------------------------------------------------------------- */
   /* Hifz (Memorization) progress                                            */
   /* ---------------------------------------------------------------------- */
@@ -1229,7 +1063,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
     Tafsir_Provider, Tafsir_Text_Size,
     Reading_Idle_Timeout, Reading_Save_Interval, Reading_Tracking_Enabled,
     Hide_Ayaat, Hide_Verse_Markers, Record_Audio_Enabled,
-    Reduce_Motion, Underline_Links, Screen_Reader_Hints, UI_Text_Scale,
   };
 
   // Eén serialized dependency i.p.v. een lijst van 70+ losse deps
@@ -1314,10 +1147,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
     Hide_Verse_Markers, Set_Hide_Ayah_Markers,
     Record_Audio_Enabled, Set_Record_Audio_Enabled,
     Hifz,
-    Reduce_Motion, Set_Reduce_Motion,
-    Underline_Links, Set_Underline_Links,
-    Screen_Reader_Hints, Set_Screen_Reader_Hints,
-    UI_Text_Scale, Set_UI_Text_Scale,
   };
 
   return (
@@ -1335,7 +1164,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
         // Gedeeld
         Is_Settings_Sidebar_Open,
         Set_Settings_Sidebar_Open,
-        Set_Theme, Set_Text_Size, Set_High_Contrast,
 
         // Taal-app acties
         Select_Mode, Set_Select_Mode,
@@ -1343,7 +1171,6 @@ export function App_Provider({ children }: { children: ReactNode }) {
         login, signup, logout, Set_Interface_Language, Set_Selected_Concept,
         Set_Learning_Language, Complete_Introduction, Add_Course, Set_Active_Course,
         Get_Review, Record_Review, Remove_Course,
-        Update_Button_Customization,
         Add_Recall_Item, Remove_Recall_Item,
         Set_Browse_Path, Push_Browse, Pop_Browse, Reset_Browse,
         Set_Active_Recall, Set_Recall_Return_Path,

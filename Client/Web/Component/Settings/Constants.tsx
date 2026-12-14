@@ -26,6 +26,7 @@ export const Account_Subcategories: Account_Subcategory_Config[] = [
 export const Appearance_Subcategories: Account_Subcategory_Config[] = [
   { id: "General",   label: "General",   icon: <User className="h-4 w-4" /> },
   { id: "Button",   label: "Button",   icon: <Clock className="h-4 w-4" /> },
+    { id: "Page_Transition",   label: "Page Transition",   icon: <Clock className="h-4 w-4" /> },
 ];
 
 export const Hadith_Subcategories: Hadith_Subcategory_Configuration[] = [

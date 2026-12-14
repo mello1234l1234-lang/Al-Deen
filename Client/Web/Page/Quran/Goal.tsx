@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Use_Auth } from "@Web/Context/Auth";
 import { Use_Quran_Goals } from "@/Hook/Use-Quran-Goals";
 import { Use_Reading_Progress } from "@/Hook/Use-Reading-Progress";

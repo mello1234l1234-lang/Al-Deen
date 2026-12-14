@@ -1,5 +1,7 @@
 import { Button_Appearance } from "./Tab/Button";
 import { Theme_Section } from "./Tab/General";
+import { Page_Transition_Section } from "./Tab/Page_Transition";
+
 import type { Appearance_Subcategory } from "./Types";
 
 interface Appearance_Section_Properties {
@@ -13,6 +15,8 @@ export function Appearance_Section({ Active_Subcategory }: Appearance_Section_Pr
         return <Theme_Section />;
       case "Button":
         return <Button_Appearance />;
+            case "Page_Transition":
+        return <Page_Transition_Section />;
       default:
         return null;
     }

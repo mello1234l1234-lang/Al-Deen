@@ -1,5 +1,5 @@
 import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Audio_Player } from "@Web/Component/Audio-Player/Index";
 import { Surah_Header } from "@Web/Component/Quran/Surah/Header";
 import { Page_View } from "@Web/Component/Quran/Layout/Page/View";

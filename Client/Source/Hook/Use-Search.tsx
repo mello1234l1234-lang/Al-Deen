@@ -1,7 +1,7 @@
 // @/Hook/Use-Search.ts
 import { useState, useEffect } from "react";
-import { All_Pages, Search_By_Category } from "@Web/Component/Search/Utility";
-import type { Search_Category, Search_Result } from "@Web/Component/Search/Types";
+import { All_Pages, Search_By_Category } from "@Web/Component/UI/Layout/Button/Search/Utility";
+import type { Search_Category, Search_Result } from "@Web/Component/UI/Layout/Button/Search/Types";
 
 export function Use_Search(Initial_Category: Search_Category = "Pages") {
   const [query, Set_Query] = useState("");

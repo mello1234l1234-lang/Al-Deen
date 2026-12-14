@@ -4,7 +4,7 @@ import { Use_UI } from "@Web/Context/UI";
 import { Use_App } from "@Web/Context/App";
 import {
   Use_Page_Transition_Optional,
-} from "../Page_Transition/Index";
+} from "../Page_Transition/Index.ts";
 
 import type {
   Container_Properties,

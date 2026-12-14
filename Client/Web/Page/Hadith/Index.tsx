@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Card } from "@Web/Component/UI/Card";
 
 import { Fetch_Collections } from "@/Library/Hadith-API";

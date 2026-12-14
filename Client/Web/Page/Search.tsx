@@ -1,5 +1,5 @@
 import { useSearchParams, Link } from "react-router-dom";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Search, ArrowRight } from "lucide-react";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Class_Names } from "@/Library/Utility";
@@ -16,8 +16,8 @@ import {
   Search_Ayaat,
   Get_Category_Label,
   type Ayah_Result
-} from "@Web/Component/Search/Utility";
-import type { Search_Result, Search_Category } from "@Web/Component/Search/Types";
+} from "@Web/Component/UI/Layout/Button/Search/Utility";
+import type { Search_Result, Search_Category } from "@Web/Component/UI/Layout/Button/Search/Types";
 
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();

@@ -1,8 +1,12 @@
 import { Contrast, Volume2, Link2, ZoomIn, Sparkles, Minus, Plus } from "lucide-react";
 import { Container } from "@Web/Component/UI/Container";
 import { Switch } from "@Web/Component/UI/Switch";
-import { Button } from "@Web/Component/UI/Button";
-import { Use_App } from "@Web/Context/App";
+import { Button } from "@Web/Component/UI/Button/Index";
+import {
+  Use_UI,
+  UI_Text_Scale_Min,
+  UI_Text_Scale_Max,
+} from "@Web/Context/UI";
 
 interface Row_Properties {
   icon: React.ElementType;
@@ -28,6 +32,17 @@ function Row({ icon: Icon, title, description, children }: Row_Properties) {
   );
 }
 
+const Scale_Step = 0.05;
+const Small_Button_Size = 32;
+
+// De padding uit de knop-config is te groot voor een knop van 32px.
+const No_Padding = {
+  paddingTop: 0,
+  paddingRight: 0,
+  paddingBottom: 0,
+  paddingLeft: 0,
+};
+
 export function Accessibility_Section() {
   const {
     High_Contrast, Set_High_Contrast,
@@ -35,10 +50,11 @@ export function Accessibility_Section() {
     Underline_Links, Set_Underline_Links,
     Screen_Reader_Hints, Set_Screen_Reader_Hints,
     UI_Text_Scale, Set_UI_Text_Scale,
-  } = Use_App();
+  } = Use_UI();
 
-  const Clamp_Scale = (v: number) => Math.max(0.85, Math.min(1.5, Math.round(v * 100) / 100));
   const Percentage = Math.round(UI_Text_Scale * 100);
+  const At_Min = UI_Text_Scale <= UI_Text_Scale_Min;
+  const At_Max = UI_Text_Scale >= UI_Text_Scale_Max;
 
   return (
     <div className="space-y-3">
@@ -102,39 +118,50 @@ export function Accessibility_Section() {
           <div className="flex items-start gap-3 min-w-0">
             <ZoomIn className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">text Size</p>
+              <p className="text-sm font-medium text-foreground">Text Size</p>
               <p className="text-xs text-muted-foreground">
                 Scale interface text. Current: {Percentage}%
               </p>
             </div>
           </div>
+
           <div className="shrink-0 flex items-center gap-2">
-            <Button
-              size="icon"
-              onClick={() => Set_UI_Text_Scale(Clamp_Scale(UI_Text_Scale - 0.05))}
-              aria-label="Decrease text size"
-              disabled={UI_Text_Scale <= 0.85}
-              className="!h-8 !w-8 !p-0"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => Set_UI_Text_Scale(1)}
-              aria-label="Reset text size"
-              className="!px-3"
-            >
-              Reset
-            </Button>
-            <Button
-              size="icon"
-              onClick={() => Set_UI_Text_Scale(Clamp_Scale(UI_Text_Scale + 0.05))}
-              aria-label="Increase text size"
-              disabled={UI_Text_Scale >= 1.5}
-              className="!h-8 !w-8 !p-0"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
+            <div className="shrink-0" style={{ width: Small_Button_Size }}>
+              <Button
+                Icon={<Minus className="h-3.5 w-3.5" />}
+                On_Click={() => Set_UI_Text_Scale(UI_Text_Scale - Scale_Step)}
+                Height={Small_Button_Size}
+                Width={Small_Button_Size}
+                aria-label="Decrease text size"
+                Style_Properties={{ ...No_Padding, opacity: At_Min ? 0.4 : 1 }}
+              />
+            </div>
+
+            <div className="shrink-0" style={{ width: 80 }}>
+              <Button
+                Label="Reset"
+                On_Click={() => Set_UI_Text_Scale(1)}
+                Height={Small_Button_Size}
+                Width={80}
+                aria-label="Reset text size"
+                Style_Properties={{
+                  ...No_Padding,
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                }}
+              />
+            </div>
+
+            <div className="shrink-0" style={{ width: Small_Button_Size }}>
+              <Button
+                Icon={<Plus className="h-3.5 w-3.5" />}
+                On_Click={() => Set_UI_Text_Scale(UI_Text_Scale + Scale_Step)}
+                Height={Small_Button_Size}
+                Width={Small_Button_Size}
+                aria-label="Increase text size"
+                Style_Properties={{ ...No_Padding, opacity: At_Max ? 0.4 : 1 }}
+              />
+            </div>
           </div>
         </div>
       </Container>

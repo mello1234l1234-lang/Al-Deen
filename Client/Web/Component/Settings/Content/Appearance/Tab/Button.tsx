@@ -1,6 +1,5 @@
-import React, { useState, useCallback } from "react";
-import { Use_App } from "@Web/Context/App";
-import { Use_UI, UI } from "@Web/Context/UI";
+import React, { useState, useCallback, useMemo } from "react";
+import { Use_UI, UI, Deep_Merge } from "@Web/Context/UI";
 import {
   Button_Variant,
   Button_State,
@@ -17,11 +16,71 @@ import { Gooey_Configuration } from "@Web/Component/UI/Button/Fluid";
 import { Button as CustomButton } from "@Web/Component/UI/Button/Index";
 import { Accordion_Item } from "@Web/Component/UI/Accordion/Index";
 
+const HEX_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+function Safe_Color_Input(
+  props: React.InputHTMLAttributes<HTMLInputElement> & { Fallback?: string }
+) {
+  const { value, Fallback = "#000000", ...Rest } = props;
+  const String_Value = typeof value === "string" ? value : "";
+  const Safe_Value = HEX_REGEX.test(String_Value) ? String_Value : Fallback;
+
+  if (String_Value && !HEX_REGEX.test(String_Value)) {
+    console.warn(
+      "Niet-hex kleur opgevangen voor input[type=color]:",
+      String_Value,
+      "-> fallback:",
+      Safe_Value
+    );
+  }
+
+  return <input type="color" {...Rest} value={Safe_Value} />;
+}
+
 const Variants: Button_Variant[] = ["Primary", "Secondary"];
 const States: Button_State[] = ["Default", "Hover", "Active"];
 const Directions = ["Top", "Right", "Bottom", "Left"] as const;
 
 type Preset_Option = "Default" | "Glassmorphism" | "Flat";
+
+const Presets: Record<Preset_Option, Button_Configuration_Map> = {
+  Default: Default_Button_Configuration,
+  Glassmorphism: Glassmorphism_Button_Configuration,
+  Flat: Flat_Button_Configuration,
+};
+
+// Sorteert de sleutels en laat lege waarden weg, zodat de volgorde en
+// een lege Glass_Inner_Shadow de vergelijking niet verstoren.
+const Normalize = (Value: unknown): unknown => {
+  if (Array.isArray(Value)) return Value.map(Normalize);
+
+  if (typeof Value === "object" && Value !== null) {
+    const Result: Record<string, unknown> = {};
+
+    for (const Key of Object.keys(Value).sort()) {
+      const Item = (Value as Record<string, unknown>)[Key];
+
+      if (Item === undefined) continue;
+      if (Key === "Glass_Inner_Shadow" && Item === "") continue;
+
+      Result[Key] = Normalize(Item);
+    }
+
+    return Result;
+  }
+
+  return Value;
+};
+
+// Beide kanten gaan door dezelfde merge als bij het laden uit localStorage.
+// Anders verschilt een preset van de opgeslagen versie (ontbrekende
+// Gooey-velden worden bij het laden aangevuld uit Default).
+const Is_Same_Configuration = (
+  A: Button_Configuration_Map,
+  B: Button_Configuration_Map
+): boolean =>
+  JSON.stringify(Normalize(Deep_Merge(Default_Button_Configuration, A))) ===
+  JSON.stringify(Normalize(Deep_Merge(Default_Button_Configuration, B)));
 
 type All_Gooey_Fields = Gooey_Default_Configuration &
   Gooey_Hover_Configuration &
@@ -84,22 +143,30 @@ const Fluid_Groups: { Title: string; Fields: Fluid_Field[] }[] = [
 ];
 
 function Button_Appearance_Content() {
-  const { Thema } = Use_App();
   const {
     Button_Customization = Default_Button_Configuration,
+    Resolved_Theme,
     Update_Button_Single_Property,
-    Set_Button_Full_Configuration, // Aanname: deze functie bestaat of past de volledige config aan in je UI context
+    Set_Button_Full_Configuration,
     Reset_To_Defaults,
   } = Use_UI();
 
   const [Open_Preset, Set_Open_Preset] = useState<boolean>(true);
-  const [Selected_Preset, Set_Selected_Preset] = useState<Preset_Option | null>("Default");
-
   const [Open_Variant, Set_Open_Variant] = useState<Button_Variant | null>("Primary");
   const [Open_Sub_State, Set_Open_Sub_State] = useState<string | null>("Primary-Default");
   const [Open_Sub_Sections, Set_Open_Sub_Sections] = useState<Record<string, boolean>>({});
 
-  const Active_Theme_Mode: Theme_Mode = Thema === "dark" ? "Dark" : "Light";
+  const Active_Theme_Mode: Theme_Mode = Resolved_Theme;
+
+  const Selected_Preset = useMemo<Preset_Option | null>(() => {
+    const Names = Object.keys(Presets) as Preset_Option[];
+
+    return (
+      Names.find((Name) =>
+        Is_Same_Configuration(Button_Customization, Presets[Name])
+      ) ?? null
+    );
+  }, [Button_Customization]);
 
   const Handle_Update = useCallback(
     <
@@ -111,38 +178,23 @@ function Button_Appearance_Content() {
       Key: K,
       Value: Button_Configuration_Map[Theme_Mode][Button_Variant][S][K]
     ) => {
-      Set_Selected_Preset(null);
-
-      if (Update_Button_Single_Property) {
-        Update_Button_Single_Property(Active_Theme_Mode, Variant, State, Key, Value);
-      }
+      Update_Button_Single_Property?.(Active_Theme_Mode, Variant, State, Key, Value);
     },
     [Update_Button_Single_Property, Active_Theme_Mode]
   );
 
   const Handle_Select_Preset = useCallback(
     (Preset: Preset_Option) => {
-      Set_Selected_Preset(Preset);
-
       if (Preset === "Default") {
         Reset_To_Defaults();
-      } else if (Preset === "Glassmorphism") {
-        if (Set_Button_Full_Configuration) {
-          Set_Button_Full_Configuration(Glassmorphism_Button_Configuration);
-        }
-      } else if (Preset === "Flat") {
-        if (Set_Button_Full_Configuration) {
-          Set_Button_Full_Configuration(Flat_Button_Configuration);
-        }
+      } else {
+        Set_Button_Full_Configuration(Presets[Preset]);
       }
     },
     [Reset_To_Defaults, Set_Button_Full_Configuration]
   );
 
-  const Handle_Reset = useCallback(() => {
-    Reset_To_Defaults();
-    Set_Selected_Preset("Default");
-  }, [Reset_To_Defaults]);
+  const Handle_Reset = Reset_To_Defaults;
 
   const Toggle_Sub_Section = useCallback((Key: string) => {
     Set_Open_Sub_Sections((Prev) => ({ ...Prev, [Key]: !Prev[Key] }));
@@ -236,9 +288,9 @@ function Button_Appearance_Content() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <label className="text-sm font-medium">BG Color</label>
-                      <input
-                        type="color"
+                      <Safe_Color_Input
                         value={Config.BG_Color}
+                        Fallback="#000000"
                         onChange={(E) => Handle_Update(Variant, State, "BG_Color", E.target.value)}
                         className="w-6 h-6 rounded cursor-pointer border-none bg-transparent"
                       />
@@ -246,10 +298,12 @@ function Button_Appearance_Content() {
 
                     <div className="flex items-center justify-between">
                       <label className="text-sm font-medium">Text Color</label>
-                      <input
-                        type="color"
+                      <Safe_Color_Input
                         value={Config.Text_Color}
-                        onChange={(E) => Handle_Update(Variant, State, "Text_Color", E.target.value)}
+                        Fallback="#ffffff"
+                        onChange={(E) =>
+                          Handle_Update(Variant, State, "Text_Color", E.target.value)
+                        }
                         className="w-6 h-6 rounded cursor-pointer border-none bg-transparent"
                       />
                     </div>
@@ -286,9 +340,9 @@ function Button_Appearance_Content() {
                     {Config.Has_Border && (
                       <div className="flex items-center justify-between">
                         <label className="text-sm font-medium">Border Color</label>
-                        <input
-                          type="color"
+                        <Safe_Color_Input
                           value={Config.Border_Color}
+                          Fallback="#000000"
                           onChange={(E) =>
                             Handle_Update(Variant, State, "Border_Color", E.target.value)
                           }
@@ -320,6 +374,78 @@ function Button_Appearance_Content() {
                             Handle_Update(Variant, State, "Shadow", E.target.value)
                           }
                           placeholder="e.g., 0px 4px 12px rgba(0,0,0,0.1)"
+                          className="w-full p-1.5 border border-border rounded bg-transparent text-xs"
+                        />
+                      </div>
+                    )}
+
+                    {/* Inner shadow (glass) */}
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium">Has Inner Shadow</label>
+                      <input
+                        type="checkbox"
+                        checked={!!Config.Glass_Inner_Shadow}
+                        onChange={(E) =>
+                          Handle_Update(
+                            Variant,
+                            State,
+                            "Glass_Inner_Shadow",
+                            E.target.checked
+                              ? Glassmorphism_Button_Configuration[Active_Theme_Mode][Variant][State]
+                                  .Glass_Inner_Shadow
+                              : ""
+                          )
+                        }
+                        className="h-4 w-4 rounded accent-foreground cursor-pointer"
+                      />
+                    </div>
+
+                    {!!Config.Glass_Inner_Shadow && (
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm font-medium">Inner Shadow Value</label>
+                        <textarea
+                          rows={3}
+                          value={Config.Glass_Inner_Shadow}
+                          onChange={(E) =>
+                            Handle_Update(Variant, State, "Glass_Inner_Shadow", E.target.value)
+                          }
+                          placeholder="e.g., inset 0 0 4px 1px rgba(255,255,255,0.7)"
+                          className="w-full p-1.5 border border-border rounded bg-transparent text-xs"
+                        />
+                      </div>
+                    )}
+
+                    {/* Backdrop blur (glass) */}
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium">Has Backdrop Blur</label>
+                      <input
+                        type="checkbox"
+                        checked={!!Config.Glass_Backdrop_Filter}
+                        onChange={(E) =>
+                          Handle_Update(
+                            Variant,
+                            State,
+                            "Glass_Backdrop_Filter",
+                            E.target.checked
+                              ? Glassmorphism_Button_Configuration[Active_Theme_Mode][Variant][State]
+                                  .Glass_Backdrop_Filter || "blur(10px)"
+                              : ""
+                          )
+                        }
+                        className="h-4 w-4 rounded accent-foreground cursor-pointer"
+                      />
+                    </div>
+
+                    {!!Config.Glass_Backdrop_Filter && (
+                      <div className="flex flex-col gap-1">
+                        <label className="text-sm font-medium">Backdrop Filter Value</label>
+                        <input
+                          type="text"
+                          value={Config.Glass_Backdrop_Filter}
+                          onChange={(E) =>
+                            Handle_Update(Variant, State, "Glass_Backdrop_Filter", E.target.value)
+                          }
+                          placeholder="e.g., blur(10px)"
                           className="w-full p-1.5 border border-border rounded bg-transparent text-xs"
                         />
                       </div>
@@ -568,9 +694,7 @@ function Button_Appearance_Content() {
 
 export function Button_Appearance() {
   return (
-    <UI>
       <Button_Appearance_Content />
-    </UI>
   );
 }
 

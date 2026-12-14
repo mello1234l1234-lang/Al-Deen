@@ -66,10 +66,12 @@ interface Button_Fields {
   Has_Shadow: boolean;
   Shadow: string;
   
-  // Nieuwe eigenschappen toegevoegd
-  Transparency: number; // Bijv. 0 tot 1 (opacity)
-  Cursor: string;       // Bijv. "pointer", "default", "not-allowed"
-  Transform: string;    // Bijv. "scale(1)", "rotate(0deg)"
+  Transparency: number;
+  Cursor: string;
+  Transform: string;
+
+  Glass_Inner_Shadow?: string;
+Glass_Backdrop_Filter?: string;
 
   Padding: Spacing_Configuration;
   Margin: Spacing_Configuration;

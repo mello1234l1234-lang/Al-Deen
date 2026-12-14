@@ -1,5 +1,5 @@
 import { useState, useEffect, FormEvent } from "react";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { Container } from "@Web/Component/UI/Container";
 import { Card } from "@Web/Component/UI/Card";
 import { Button } from "@Web/Component/UI/Button";

@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { useMemo, useState } from "react";
-import { Layout } from "@Web/Component/Layout/Index";
+import { Layout } from "@Web/Component/UI/Layout/Index";
 import { AlertCircle, Play, Pause } from "lucide-react";
 import { Alert, Alert_Description } from "@Web/Component/UI/Alert";
 import { Container } from "@Web/Component/UI/Container";

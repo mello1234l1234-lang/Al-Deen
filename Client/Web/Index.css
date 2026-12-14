@@ -160,7 +160,7 @@
 @layer base {
   :root {
     /* Light Mode - Warm cream with 2% blue tint */
-    --background: 210 8% 94%;
+    --background: 255 0% 100%;
     --foreground: 210 5% 4%;
 
     --card: 210 6% 98%;

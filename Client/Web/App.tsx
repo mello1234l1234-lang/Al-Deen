@@ -20,9 +20,9 @@ import { Page_Transition_Provider } from "./Component/UI/Page_Transition/Provide
 // 4. General Components & Layout (Relative Paths)
 import { ErrorBoundary } from "./Component/Error-Boundary";
 import { Visit_Tracker } from "./Component/Admin/Visit-Tracker";
-import { Layout } from "./Component/Layout/Index";
+import { Layout } from "./Component/UI/Layout/Index";
 import Root from "./Page/Root";
-
+import Settings_Page from "./Page/Settings/Index"
 // 5. Pages - Quran (Relative Paths)
 import Quran        from "./Page/Quran/Index";
 import Surah        from "./Page/Quran/Surah/Index";
@@ -33,25 +33,25 @@ import Kalima       from "./Page/Quran/Surah/Ayah/Kalima/Index";
 import Kalimah      from "./Page/Quran/Surah/Ayah/Kalima/Index";
 import QuranGoals   from "./Page/Quran/Goal";
 import QuranPage    from "./Page/Quran/Safhah";
-
-// 6. Pages - Hadith (Relative Paths)
+import { UI, UI_Provider } from "./Context/UI";// 6. Pages - Hadith (Relative Paths)
 import Hadith       from "./Page/Hadith/Index";
 import Collection   from "./Page/Hadith/Collection";
 import Chapter      from "./Page/Hadith/Chapter";
 import Narration    from "./Page/Hadith/Narration";
 
 // 7. Pages - Aid & Ummah & AI (Relative Paths)
-import Aid_Root                   from "./Page/Aid/Root";
-import Prayer_Times          from "./Page/Aid/Prayer-Times";
-import Qibla                 from "./Page/Aid/Qibla";
-import Hijri_Calendar        from "./Page/Aid/Hijri-Calendar";
-import Masjid_Finder         from "./Page/Aid/Masjid-Finder";
+import Aid_Root                   from "./Page/More/Root";
+import Prayer_Times          from "./Page/More/Prayer-Times";
+import Qibla                 from "./Page/More/Qibla";
+import Hijri_Calendar        from "./Page/More/Hijri-Calendar";
+import Masjid_Finder         from "./Page/More/Masjid-Finder";
 import Ummah                 from "./Page/Ummah/Index";
-import Aid_Tasbih_Counter                from "./Page/Aid/Tasbih-Counter";
+import Aid_Tasbih_Counter                from "./Page/More/Tasbih-Counter";
 import AI                    from "./Page/AI/Index";
 
 // 8. Pages - Ilm (Chess & Language)
 import Root_Picker           from "./Page/Ilm/Root";
+import {Kitab}         from "./Page/Kitab";
 
 // Language Modular Views
 import Language_Root         from "./Page/Ilm/Language/Root";
@@ -90,15 +90,16 @@ const queryClient = new QueryClient({
 });
 
 const RouteLayout = () => (
-  <Layout>
+  <UI>
     <Outlet />
-  </Layout>
+  </UI>
 );
 
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+            <BrowserRouter>
+        <UI_Provider>
         <Auth_Provider>
           <Admin_Provider>
             <App_Provider>
@@ -148,6 +149,12 @@ const App = () => (
                         </Route>
                       </Route>
 
+                      <Route path="/Settings" element={<Settings_Page />} />
+                      <Route path="/Settings/:category" element={<Settings_Page />} />
+                      <Route path="/Settings/:category/:subcategory" element={<Settings_Page />} />
+
+                      <Route path="/Kitab" element={<Kitab />} />
+
                       {/* Quran */}
                       <Route path="/Quran" element={<Quran />} />
                       <Route path="/Quran/Surah/:id" element={<Surah />} />
@@ -165,12 +172,12 @@ const App = () => (
                       <Route path="/Hadith/:Collection/:Chapter/:HadithId" element={<Narration />} />
 
                       {/* Aid & Ummah & AI */}
-                      <Route path="/Aid" element={<Aid_Root />} />
-                      <Route path="/Aid/Tasbih-Counter" element={<Aid_Tasbih_Counter />} />
-                      <Route path="/Aid/Prayers" element={<Prayer_Times />} />
-                      <Route path="/Aid/Qibla" element={<Qibla />} />
-                      <Route path="/Aid/Hijri-Calendar" element={<Hijri_Calendar />} />
-                      <Route path="/Aid/Masjid-Finder" element={<Masjid_Finder />} />
+                      <Route path="/More" element={<Aid_Root />} />
+                      <Route path="/Tasbih-Counter" element={<Aid_Tasbih_Counter />} />
+                      <Route path="/Prayers" element={<Prayer_Times />} />
+                      <Route path="/Qibla" element={<Qibla />} />
+                      <Route path="/Hijri-Calendar" element={<Hijri_Calendar />} />
+                      <Route path="/Masjid-Finder" element={<Masjid_Finder />} />
                       <Route path="/Ummah" element={<Ummah />} />
                       <Route path="/AI" element={<AI />} />
 
@@ -195,6 +202,7 @@ const App = () => (
             </App_Provider>
           </Admin_Provider>
         </Auth_Provider>
+        </UI_Provider>
       </BrowserRouter>
     </QueryClientProvider>
   </ErrorBoundary>
