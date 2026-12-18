@@ -152,6 +152,7 @@ const App = () => (
                       <Route path="/Settings" element={<Settings_Page />} />
                       <Route path="/Settings/:category" element={<Settings_Page />} />
                       <Route path="/Settings/:category/:subcategory" element={<Settings_Page />} />
+                      <Route path="/Settings/:category/:subcategory/:element" element={<Settings_Page />} />
 
                       <Route path="/Kitab" element={<Kitab />} />
 

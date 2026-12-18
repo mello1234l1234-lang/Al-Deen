@@ -1,78 +1,90 @@
-import { useState } from "react";
 import { UI } from "@Web/Context/UI";
 import page1 from "./Pagina/1.json";
+import page2 from "./Pagina/2.json";
 
 interface BookPage {
   pageNumber: number;
+  hoofdstuk?: number;
   title: string;
   body: string;
 }
 
-// Voeg straks hier eenvoudig nieuwe pagina's toe, bijvoorbeeld:
-// import page2 from "./Pagina/2.json";
-const PAGES: BookPage[] = [page1];
+const PAGES: BookPage[] = [page1, page2];
+
+function toRoman(num: number): string {
+  const map: [number, string][] = [
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let n = Math.max(1, Math.floor(num));
+  let out = "";
+  for (const [val, sym] of map) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
 
 export function Kitab() {
-  const [pageIndex, setPageIndex] = useState(0);
-  const currentPage = PAGES[pageIndex] ?? PAGES[0];
-
   return (
     <UI>
       <div className="w-full bg-white text-black p-6">
-        <div className="max-w-2xl mx-auto space-y-6">
-          <header className="border-b border-black pb-4 flex items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-black">Al-Deen</h1>
-              <p className="text-sm text-black">
-                Blad {currentPage.pageNumber} van {PAGES.length}
-              </p>
-            </div>
-
-            {PAGES.length > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
-                  disabled={pageIndex === 0}
-                  className="border border-black bg-white text-black px-3 py-1.5 text-sm disabled:opacity-30"
-                >
-                  Vorige
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPageIndex((i) => Math.min(PAGES.length - 1, i + 1))
-                  }
-                  disabled={pageIndex === PAGES.length - 1}
-                  className="border border-black bg-white text-black px-3 py-1.5 text-sm disabled:opacity-30"
-                >
-                  Volgende
-                </button>
-              </div>
-            )}
+        <div className="max-w-2xl mx-auto">
+          <header className="border-b border-black pb-4">
+            <h1 className="text-2xl font-bold text-black">Al-Deen</h1>
+            <p className="text-sm text-black">
+              {PAGES.length} {PAGES.length === 1 ? "blad" : "bladen"}
+            </p>
           </header>
 
-          <article
-            lang="nl"
-            className="border border-black bg-white text-black p-8 min-h-[750px] flex flex-col justify-between"
-          >
-            <div className="space-y-6">
-              <h2 className="text-xl font-bold text-black text-center">
-                {currentPage.title}
-              </h2>
-              <p
-                style={{ textAlignLast: "justify" }}
-                className="text-base leading-relaxed text-black text-justify hyphens-auto whitespace-pre-line"
-              >
-                {currentPage.body}
-              </p>
-            </div>
+          <br />
 
-            <footer className="border-t border-black pt-4 text-xs text-black flex justify-between">
-              <span>Al-Deen</span>
-              <span>{currentPage.pageNumber}</span>
-            </footer>
-          </article>
+          <main lang="nl">
+            {PAGES.map((page, index) => (
+              <section key={page.pageNumber} className="space-y-6">
+                <div className="space-y-2 text-center">
+                  {typeof page.hoofdstuk === "number" && (
+                    <p className="text-xs font-bold tracking-wider text-black">
+                      HOOFDSTUK {toRoman(page.hoofdstuk)}
+                    </p>
+                  )}
+                  <h2 className="text-xl font-bold text-black">{page.title}</h2>
+                </div>
+
+                <p
+                  style={{ textAlignLast: "justify" }}
+                  className="text-base leading-relaxed text-black text-justify hyphens-auto whitespace-pre-line"
+                >
+                  {page.body}
+                </p>
+
+                <footer className="border-t border-black pt-3 text-xs text-black flex justify-between">
+                  <span>Al-Deen</span>
+                  <span>{page.pageNumber}</span>
+                </footer>
+
+                {index < PAGES.length - 1 && (
+                  <>
+                    <br />
+                    <br />
+                  </>
+                )}
+              </section>
+            ))}
+          </main>
         </div>
       </div>
     </UI>

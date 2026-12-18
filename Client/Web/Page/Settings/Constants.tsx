@@ -11,12 +11,15 @@ import {
   Sparkles,
   MousePointerClick,
   Layers,
+  Box,
+  ChevronDown,
+  SlidersHorizontal,
   Volume2,
   Brain,
   LayoutGrid,
   Info,
   MessageSquareText,
-  Languages,
+  Languages as Languages_Icon,
   Type,
   AlignLeft,
   ScrollText,
@@ -116,9 +119,31 @@ const Aid_Subcategories: Settings_Subcategory_Config[] = [
 
 const Appearance_Subcategories: Settings_Subcategory_Config[] = [
   {
-    id: "Button",
-    label: "Button",
-    icon: createElement(MousePointerClick, { className: "h-4 w-4" }),
+    id: "Element",
+    label: "Element",
+    icon: createElement(Layers, { className: "h-4 w-4" }),
+    children: [
+      {
+        id: "Button",
+        label: "Button",
+        icon: createElement(MousePointerClick, { className: "h-4 w-4" }),
+      },
+      {
+        id: "Segmented_Control",
+        label: "Segmented Control",
+        icon: createElement(SlidersHorizontal, { className: "h-4 w-4" }),
+      },
+      {
+        id: "Container",
+        label: "Container",
+        icon: createElement(Box, { className: "h-4 w-4" }),
+      },
+      {
+        id: "Accordion",
+        label: "Accordion",
+        icon: createElement(ChevronDown, { className: "h-4 w-4" }),
+      },
+    ],
   },
   {
     id: "General",
@@ -166,7 +191,7 @@ const Quran_Subcategories: Settings_Subcategory_Config[] = [
   {
     id: "Translation",
     label: "Translation",
-    icon: createElement(Languages, { className: "h-4 w-4" }),
+    icon: createElement(Languages_Icon, { className: "h-4 w-4" }),
   },
   {
     id: "Transliteration",
@@ -189,7 +214,7 @@ const Hadith_Subcategories: Settings_Subcategory_Config[] = [
   {
     id: "Translation",
     label: "Translation",
-    icon: createElement(Languages, { className: "h-4 w-4" }),
+    icon: createElement(Languages_Icon, { className: "h-4 w-4" }),
   },
   {
     id: "Transliteration",
@@ -222,4 +247,13 @@ export const Get_Subcategories = (
     return Hadith_Subcategories;
   }
   return [];
+};
+
+
+export const Get_Child_Subcategories = (
+  category: Settings_Category,
+  subcategory: string
+): Settings_Subcategory_Config[] => {
+  return Get_Subcategories(category).find((sub) => sub.id === subcategory)
+    ?.children ?? [];
 };

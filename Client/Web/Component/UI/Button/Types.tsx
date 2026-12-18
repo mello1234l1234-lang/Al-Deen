@@ -10,6 +10,14 @@ export interface Spacing_Configuration {
   Left: number;
 }
 
+export interface Typography_Configuration {
+  Font_Size?: string | number; // bijv. "14px", "1rem" of 16
+  Font_Weight?: number | string;
+  Line_Height?: number | string;
+  Letter_Spacing?: string;
+  Text_Transform?: "none" | "uppercase" | "lowercase" | "capitalize";
+}
+
 interface Gooey_Configuration {
   Enabled: boolean;
   Blur: number;
@@ -65,13 +73,17 @@ interface Button_Fields {
   Border_Color: string;
   Has_Shadow: boolean;
   Shadow: string;
-  
-  Transparency: number;
+
+  Transparency: number; // 0 (doorzichtig) tot 1 (dekkend)
   Cursor: string;
   Transform: string;
+  Transition?: string;
 
   Glass_Inner_Shadow?: string;
-Glass_Backdrop_Filter?: string;
+  Glass_Backdrop_Filter?: string;
+  Backdrop_Filter_Url?: string; // bijv. "url(#switcher)"
+
+  Typography?: Typography_Configuration;
 
   Padding: Spacing_Configuration;
   Margin: Spacing_Configuration;

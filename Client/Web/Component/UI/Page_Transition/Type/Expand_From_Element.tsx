@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
+import { Use_UI } from "@Web/Context/UI";
 import type {
   Cover_Layer_Properties,
   Page_Transition_Origin,
@@ -154,17 +161,41 @@ export const Get_End_Rect = (
   };
 };
 
+// Cover die uit een knop groeit: 1x "Spacing Around Layer" binnen de eerste
+// cover, en aan de kant van de sidebar 1x spacing vanaf het inhoudsvlak.
+// Target_Position is het vlak naast de sidebar zonder spacing; een zijde die
+// tot de vensterrand loopt volgt de eerste cover. Zo werkt alles direct bij.
+export const Get_Target_Rect = (
+  Configuration: Expand_From_Element_Configuration,
+  Target_Position: Page_Transition_Origin
+) => {
+  const Outer = Get_End_Rect(Configuration);
+  const Space = Configuration.Padding_Horizontal;
+  const Target_Right = Target_Position.X + Target_Position.Width;
+
+  const Left =
+    Target_Position.X > 0 ? Target_Position.X + Space * 2 : Outer.X + Space;
+  const Right =
+    Target_Right < window.innerWidth - 1
+      ? Target_Right - Space * 2
+      : Outer.X + Outer.Width - Space;
+  const Top = Outer.Y + Configuration.Padding_Top;
+  const Bottom = Outer.Y + Outer.Height - Configuration.Padding_Bottom;
+
+  return {
+    X: Left,
+    Y: Top,
+    Width: Math.max(0, Right - Left),
+    Height: Math.max(0, Bottom - Top),
+  };
+};
+
 const Get_End_Style = (
   Configuration: Expand_From_Element_Configuration,
   Target_Position?: Page_Transition_Origin | null
 ) => {
   const Rect = Target_Position
-    ? {
-        X: Target_Position.X,
-        Y: Target_Position.Y,
-        Width: Math.max(0, Target_Position.Width),
-        Height: Math.max(0, Target_Position.Height),
-      }
+    ? Get_Target_Rect(Configuration, Target_Position)
     : Get_End_Rect(Configuration);
 
   const Radius =
@@ -207,6 +238,31 @@ const To_Clip_Path = (Rect?: Page_Transition_Origin | null) => {
 };
 
 /* ---------------------------------------------------------- */
+/* Actuele instellingen                                       */
+/* ---------------------------------------------------------- */
+
+// De blijvende laag krijgt altijd de actuele instellingen. Ze geeft die hier
+// door, zodat de overlay haar spacing direct kan bijwerken.
+let Live_Configuration: Expand_From_Element_Configuration | null = null;
+const Live_Listeners = new Set<() => void>();
+
+const Set_Live_Configuration = (
+  Next: Expand_From_Element_Configuration | null
+) => {
+  Live_Configuration = Next;
+  Live_Listeners.forEach((Listener) => Listener());
+};
+
+const Subscribe_Live = (Listener: () => void) => {
+  Live_Listeners.add(Listener);
+  return () => {
+    Live_Listeners.delete(Listener);
+  };
+};
+
+const Get_Live = () => Live_Configuration;
+
+/* ---------------------------------------------------------- */
 /* Overlay: de animatie tijdens het overgaan                  */
 /* ---------------------------------------------------------- */
 
@@ -216,6 +272,7 @@ export const Expand_Overlay = ({
   Clip_Rect,
   Settled = false,
   Label,
+  Icon,
   Start_Color,
   Start_Text_Color,
   Start_Extra,
@@ -224,12 +281,25 @@ export const Expand_Overlay = ({
   On_Open_Done,
   On_Close_Done,
 }: Transition_Overlay_Properties<Expand_From_Element_Configuration>) => {
+  const { Page_Transition_Enabled } = Use_UI();
   const Box_Ref = useRef<HTMLDivElement>(null);
   const Label_Ref = useRef<HTMLSpanElement>(null);
+
+  // Spacing van nu, niet die van het moment van klikken.
+  const Spacing =
+    useSyncExternalStore(Subscribe_Live, Get_Live, Get_Live) ?? Configuration;
+  const { Padding_Top, Padding_Bottom, Padding_Horizontal } = Spacing;
 
   // Callbacks via ref, zodat de effect niet opnieuw start als ze wisselen.
   const Latest = useRef({ On_Open_Done, On_Close_Done });
   Latest.current = { On_Open_Done, On_Close_Done };
+
+  // Transitie uit: niets tekenen, maar de provider wel laten afronden.
+  useEffect(() => {
+    if (Page_Transition_Enabled) return;
+    if (Mode === "open") Latest.current.On_Open_Done();
+    else if (Mode === "close") Latest.current.On_Close_Done();
+  }, [Page_Transition_Enabled, Mode]);
 
   useLayoutEffect(() => {
     const Box = Box_Ref.current;
@@ -258,7 +328,15 @@ export const Expand_Overlay = ({
     };
 
     // Eind: Target_Position indien opgegeven, anders de ingestelde laag.
-    const End = Get_End_Style(Configuration, Target_Position);
+    const End = Get_End_Style(
+      {
+        ...Configuration,
+        Padding_Top,
+        Padding_Bottom,
+        Padding_Horizontal,
+      },
+      Target_Position
+    );
 
     const Label_Start = Start_Text_Color;
     const Label_End = Resolve_Text_Color(Configuration);
@@ -307,7 +385,13 @@ export const Expand_Overlay = ({
     Start_Text_Color,
     Start_Extra,
     Configuration,
+    Padding_Top,
+    Padding_Bottom,
+    Padding_Horizontal,
+    Page_Transition_Enabled,
   ]);
+
+  if (!Page_Transition_Enabled) return null;
 
   return createPortal(
     <div
@@ -340,13 +424,17 @@ export const Expand_Overlay = ({
         <span
           ref={Label_Ref}
           style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
             fontSize: 14,
             fontWeight: 700,
             textTransform: "uppercase",
             whiteSpace: "nowrap",
           }}
         >
-          {Label}
+          {Icon}
+          {Label && <span>{Label}</span>}
         </span>
       </div>
     </div>,
@@ -369,6 +457,11 @@ export const Expand_Cover_Layer = ({
     window.addEventListener("resize", On_Resize);
     return () => window.removeEventListener("resize", On_Resize);
   }, []);
+
+  useEffect(() => {
+    Set_Live_Configuration(Configuration);
+    return () => Set_Live_Configuration(null);
+  }, [Configuration]);
 
   const Style = Get_End_Style(Configuration);
 

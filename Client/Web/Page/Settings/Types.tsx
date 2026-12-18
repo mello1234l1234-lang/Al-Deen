@@ -17,10 +17,13 @@ export type Account_Subcategory =
 
 export type Aid_Subcategory = "Dua" | "PrayerTimes";
 
-export type Appearance_Subcategory =
+export type Appearance_Subcategory = "Element" | "General" | "Page_Transition";
+
+export type Appearance_Element =
   | "Button"
-  | "General"
-  | "Page_Transition";
+  | "Segmented_Control"
+  | "Container"
+  | "Accordion";
 
 export type Quran_Subcategory =
   | "Arabic"
@@ -43,6 +46,7 @@ export type Settings_Subcategory =
   | Account_Subcategory
   | Aid_Subcategory
   | Appearance_Subcategory
+  | Appearance_Element
   | Quran_Subcategory
   | Hadith_Subcategory
   | string;
@@ -58,4 +62,5 @@ export interface Settings_Subcategory_Config {
   id: Settings_Subcategory;
   label: string;
   icon?: ReactNode;
+  children?: Settings_Subcategory_Config[];
 }

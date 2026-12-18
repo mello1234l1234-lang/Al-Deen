@@ -1,10 +1,14 @@
-import { useState, useEffect, useMemo, type MouseEvent } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, type MouseEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { Scroll_Area } from "@Web/Component/UI/Scroll-Area";
 import { Button } from "@Web/Component/UI/Button/Index";
 import { Use_Transition_Navigate } from "@Web/Component/UI/Page_Transition/Provider";
-import { Get_Subcategories, Settings_Categories } from "../Constants";
+import {
+  Get_Child_Subcategories,
+  Get_Subcategories,
+  Settings_Categories,
+} from "../Constants";
 import type { Settings_Category } from "../Types";
 
 type Listener = () => void;
@@ -120,39 +124,110 @@ export const Mobile_Settings_Store = {
   },
 };
 
+// De pagina waar je vandaan kwam voordat je Settings opende. De Header houdt
+// dit bij; "sluiten" (Desktop en Mobile) gaat hier direct naartoe.
+let settings_origin_path: string | null = null;
+
+export const Settings_Origin = {
+  Set(Path: string) {
+    settings_origin_path = Path;
+  },
+  Get() {
+    return settings_origin_path;
+  },
+};
+
+const Padded = ({ children }: { children: React.ReactNode }) => (
+  <div className="px-2 pt-4 pb-4">{children}</div>
+);
+
 interface Mobile_Properties {
   On_Close: () => void;
   children: React.ReactNode;
 }
 
-const Get_Path = (Category: Settings_Category, Subcategory?: string) =>
-  Subcategory
+const EMPTY_CHILD_SUBCATEGORIES: ReturnType<typeof Get_Child_Subcategories> = [];
+
+const Get_Path = (
+  Category: Settings_Category,
+  Subcategory?: string,
+  Child?: string
+) => {
+  const Path = Subcategory
     ? `/Settings/${Category}/${Subcategory}`
     : `/Settings/${Category}`;
+  return Child && Category === "Appearance" && Subcategory === "Element"
+    ? `${Path}?element=${encodeURIComponent(Child)}`
+    : Path;
+};
+
+const Scrollbar_Styles = (
+  <style>{`
+    .settings-scrollbar-hidden [data-radix-scroll-area-viewport] {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      overflow-anchor: none;
+    }
+    .settings-scrollbar-hidden [data-radix-scroll-area-viewport]::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .settings-scrollbar-hidden [data-radix-scroll-area-scrollbar] {
+      display: none !important;
+    }
+  `}</style>
+);
 
 export function Mobile({ On_Close, children }: Mobile_Properties) {
-  // De URL bepaalt de weergave:
-  // /Settings -> categorieën, /Settings/X -> subcategorieën of inhoud,
-  // /Settings/X/Y -> inhoud.
+  // De URL bepaalt de inhoudspagina. Groepen zijn lokale navigatiestappen en
+  // krijgen bewust geen eigen /Settings/Category- of /Settings/Category/Group-url.
   const { category, subcategory } = useParams();
-  const { pathname, key } = useLocation();
+  const { pathname, search, key } = useLocation();
+  const Active_Element = new URLSearchParams(search).get("element");
   const navigate = useNavigate();
   const Transition_Navigate = Use_Transition_Navigate();
 
-  const Category = Settings_Categories.find((c) => c.id === category);
-  const Subcategories = Category?.has_subcategories
-    ? Get_Subcategories(Category.id)
-    : [];
-  const Subcategory = Subcategories.find((s) => s.id === subcategory);
+  const Route_Category = Settings_Categories.find((c) => c.id === category);
+  const Route_Subcategory = Route_Category
+    ? Get_Subcategories(Route_Category.id).find((s) => s.id === subcategory)
+    : undefined;
+  const Route_Child_Subcategories = Route_Category && Route_Subcategory
+    ? Get_Child_Subcategories(Route_Category.id, Route_Subcategory.id)
+    : EMPTY_CHILD_SUBCATEGORIES;
+  const Route_Active_Child = Route_Child_Subcategories.find(
+    (child) => child.id === Active_Element
+  );
 
-  const View = !Category
-    ? "categories"
-    : Subcategories.length > 0 && !Subcategory
-      ? "subcategories"
-      : "content";
-
+  const [Navigation_Category, Set_Navigation_Category] =
+    useState<Settings_Category | null>(null);
+  const [Navigation_Subcategory, Set_Navigation_Subcategory] =
+    useState<string | null>(null);
   const [Is_Search_Mode, Set_Is_Search_Mode] = useState(false);
   const [Search_Query, Set_Search_Query] = useState("");
+
+  const Navigation_Category_Config = Settings_Categories.find(
+    (c) => c.id === Navigation_Category
+  );
+  const Navigation_Subcategories = Navigation_Category
+    ? Get_Subcategories(Navigation_Category)
+    : [];
+  const Navigation_Subcategory_Config = Navigation_Subcategories.find(
+    (s) => s.id === Navigation_Subcategory
+  );
+  const Navigation_Children = Navigation_Category && Navigation_Subcategory
+    ? Get_Child_Subcategories(Navigation_Category, Navigation_Subcategory)
+    : EMPTY_CHILD_SUBCATEGORIES;
+
+  const View = Is_Search_Mode
+    ? "search"
+    : Navigation_Subcategory && Navigation_Children.length > 0
+      ? "child_subcategories"
+      : Navigation_Category
+        ? "subcategories"
+        : !category
+          ? "categories"
+          : "content";
 
   useEffect(() => {
     const Sync = () => {
@@ -170,25 +245,37 @@ export function Mobile({ On_Close, children }: Mobile_Properties) {
     };
   }, []);
 
-  // Na een navigatie (ook vanuit een zoekresultaat) stopt het zoeken.
-  useEffect(() => {
+  // Na het kiezen van een echte instellingenpagina tonen we de inhoud, niet
+  // een eerder geopende lokale groepslijst.
+  useLayoutEffect(() => {
+    Set_Navigation_Category(null);
+    Set_Navigation_Subcategory(null);
     if (Mobile_Settings_Store.getState().Is_Search_Mode) {
       Mobile_Settings_Store.Exit_Search_Mode();
     }
-  }, [pathname]);
+  }, [pathname, search, key]);
 
   const Filtered_Results = useMemo(() => {
     const Query = Search_Query.trim().toLowerCase();
     if (!Query) return [];
 
     return Settings_Categories.flatMap((cat) => [
-      { Category: cat.id, Subcategory: undefined, label: cat.label },
-      ...(cat.has_subcategories ? Get_Subcategories(cat.id) : []).map(
-        (sub) => ({
-          Category: cat.id,
-          Subcategory: sub.id as string | undefined,
-          label: sub.label,
-        })
+      { Category: cat.id, Subcategory: undefined, Child: undefined, label: cat.label },
+      ...(cat.has_subcategories ? Get_Subcategories(cat.id) : []).flatMap(
+        (sub) => [
+          {
+            Category: cat.id,
+            Subcategory: sub.id as string | undefined,
+            Child: undefined as string | undefined,
+            label: sub.label,
+          },
+          ...Get_Child_Subcategories(cat.id, sub.id).map((child) => ({
+            Category: cat.id,
+            Subcategory: sub.id as string | undefined,
+            Child: child.id as string | undefined,
+            label: child.label,
+          })),
+        ]
       ),
     ]).filter((item) => item.label.toLowerCase().includes(Query));
   }, [Search_Query]);
@@ -200,41 +287,75 @@ export function Mobile({ On_Close, children }: Mobile_Properties) {
         return;
       }
 
-      if (View === "categories") {
-        On_Close();
+      // Eerst binnen de lokale navigatieboom teruggaan; deze stappen wijzigen
+      // de URL niet, omdat het geen zelfstandige instellingenpagina's zijn.
+      if (Navigation_Subcategory) {
+        Set_Navigation_Subcategory(null);
         return;
       }
 
-      // Rechtstreeks via de URL geopend: er is geen vorige pagina.
-      if (key === "default") {
-        const Parent =
-          View === "content" && Subcategory && Category
-            ? Get_Path(Category.id)
-            : "/Settings";
-        navigate(Parent, { replace: true });
+      if (Navigation_Category) {
+        Set_Navigation_Category(null);
+        if (pathname.replace(/\/+$/, "").toLowerCase() !== "/settings") {
+          navigate("/Settings", { replace: true });
+        }
         return;
       }
 
-      navigate(-1);
+      // Vanaf een child-instelling terug naar de Element-kinderenlijst.
+      if (
+        Route_Category?.id === "Appearance" &&
+        Route_Subcategory?.id === "Element" &&
+        Active_Element
+      ) {
+        Set_Navigation_Category("Appearance");
+        Set_Navigation_Subcategory("Element");
+        return;
+      }
+
+      // Vanaf een gewone subcategorie terug naar de categorielijst ervan.
+      if (Route_Category && Route_Subcategory) {
+        Set_Navigation_Category(Route_Category.id);
+        Set_Navigation_Subcategory(null);
+        return;
+      }
+
+      if (category) {
+        navigate("/Settings", { replace: true });
+        return;
+      }
+
+      On_Close();
     };
 
     const Title = Is_Search_Mode
       ? "Search"
-      : Subcategory?.label || Category?.label || "Settings";
+      : Navigation_Subcategory_Config?.label ||
+        Navigation_Category_Config?.label ||
+        Route_Active_Child?.label ||
+        Route_Subcategory?.label ||
+        Route_Category?.label ||
+        "Settings";
 
     Mobile_Settings_Store.Set_State(Title, true, Go_Back, On_Close);
   }, [
     Is_Search_Mode,
-    View,
-    Category,
-    Subcategory,
+    Navigation_Category,
+    Navigation_Subcategory,
+    Navigation_Category_Config,
+    Navigation_Subcategory_Config,
+    Route_Category,
+    Route_Subcategory,
+    Route_Active_Child,
+    Active_Element,
+    category,
+    pathname,
     key,
     navigate,
     On_Close,
   ]);
 
-  // De knop groeit uit tot de Settings-cover, daarna wijzigt de URL.
-  const Open = (
+  const Open_Leaf = (
     Path: string,
     Label: string,
     Event?: MouseEvent<HTMLElement>
@@ -247,82 +368,195 @@ export function Mobile({ On_Close, children }: Mobile_Properties) {
     );
   };
 
-  if (Is_Search_Mode) {
+  const Open_Category_Group = (Category: Settings_Category) => {
+    Mobile_Settings_Store.Exit_Search_Mode();
+    Set_Navigation_Category(Category);
+    Set_Navigation_Subcategory(null);
+  };
+
+  const Open_Subcategory_Group = (
+    Category: Settings_Category,
+    Subcategory: string
+  ) => {
+    Mobile_Settings_Store.Exit_Search_Mode();
+    Set_Navigation_Category(Category);
+    Set_Navigation_Subcategory(Subcategory);
+  };
+
+  const Open_Search_Result = (
+    item: (typeof Filtered_Results)[number],
+    Event: MouseEvent<HTMLElement>
+  ) => {
+    if (item.Child) {
+      Open_Leaf(
+        Get_Path(item.Category, item.Subcategory, item.Child),
+        item.label,
+        Event
+      );
+      return;
+    }
+
+    if (item.Subcategory) {
+      if (Get_Child_Subcategories(item.Category, item.Subcategory).length > 0) {
+        Open_Subcategory_Group(item.Category, item.Subcategory);
+      } else {
+        Open_Leaf(Get_Path(item.Category, item.Subcategory), item.label, Event);
+      }
+      return;
+    }
+
+    if (Get_Subcategories(item.Category).length > 0) {
+      Open_Category_Group(item.Category);
+      return;
+    }
+
+    Open_Leaf(Get_Path(item.Category), item.label, Event);
+  };
+
+  if (View === "search") {
     return (
-      <Scroll_Area key="search" className="w-full !rounded-none">
-        {Filtered_Results.length > 0 ? (
-          <div className="space-y-2">
-            {Filtered_Results.map((item) => (
-              <Button
-                key={Get_Path(item.Category, item.Subcategory)}
-                Label={item.label}
-                Icon={<ChevronRight className="h-4 w-4" />}
-                Variant="Secondary"
-                On_Click={(Event) =>
-                  Open(
-                    Get_Path(item.Category, item.Subcategory),
-                    item.label,
-                    Event
-                  )
-                }
-              />
-            ))}
-          </div>
-        ) : Search_Query ? (
-          <div className="text-center text-muted-foreground">
-            No Results for "{Search_Query}"
-          </div>
-        ) : null}
-      </Scroll_Area>
+      <>
+        {Scrollbar_Styles}
+        <Scroll_Area key="search" className="settings-scrollbar-hidden w-full !rounded-none">
+          <Padded>
+            {Filtered_Results.length > 0 ? (
+              <div className="space-y-2">
+                {Filtered_Results.map((item) => (
+                  <Button
+                    key={Get_Path(item.Category, item.Subcategory, item.Child)}
+                    Label={item.label}
+                    Icon={<ChevronRight className="h-4 w-4" />}
+                    Variant="Secondary"
+                    On_Click={(Event) => Open_Search_Result(item, Event)}
+                  />
+                ))}
+              </div>
+            ) : Search_Query ? (
+              <div className="text-center text-muted-foreground">
+                No Results for "{Search_Query}"
+              </div>
+            ) : null}
+          </Padded>
+        </Scroll_Area>
+      </>
     );
   }
 
   if (View === "categories") {
     return (
-      <Scroll_Area key="categories" className="w-full !rounded-none">
-        <div className="space-y-2">
-          {Settings_Categories.map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <Button
-                key={cat.id}
-                Label={cat.label}
-                Icon={<Icon className="h-5 w-5" />}
-                Variant="Secondary"
-                Height={48}
-                On_Click={(Event) => Open(Get_Path(cat.id), cat.label, Event)}
-              />
-            );
-          })}
-        </div>
-      </Scroll_Area>
+      <>
+        {Scrollbar_Styles}
+        <Scroll_Area key="categories" className="settings-scrollbar-hidden w-full !rounded-none">
+          <Padded>
+            <div className="space-y-2">
+              {Settings_Categories.map((cat) => {
+                const Icon = cat.icon;
+                const Has_Subcategories = Get_Subcategories(cat.id).length > 0;
+                return (
+                  <Button
+                    key={cat.id}
+                    Label={cat.label}
+                    Icon={<Icon className="h-5 w-5" />}
+                    Variant="Secondary"
+                    Height={48}
+                    On_Click={(Event) =>
+                      Has_Subcategories
+                        ? Open_Category_Group(cat.id)
+                        : Open_Leaf(Get_Path(cat.id), cat.label, Event)
+                    }
+                  />
+                );
+              })}
+            </div>
+          </Padded>
+        </Scroll_Area>
+      </>
     );
   }
 
-  if (View === "subcategories" && Category) {
+  if (View === "subcategories" && Navigation_Category_Config) {
     return (
-      <Scroll_Area key={Category.id} className="w-full !rounded-none">
-        <div className="space-y-2">
-          {Subcategories.map((sub) => (
-            <Button
-              key={sub.id}
-              Label={sub.label}
-              Icon={sub.icon}
-              Variant="Secondary"
-              Height={48}
-              On_Click={(Event) =>
-                Open(Get_Path(Category.id, sub.id), sub.label, Event)
-              }
-            />
-          ))}
-        </div>
-      </Scroll_Area>
+      <>
+        {Scrollbar_Styles}
+        <Scroll_Area key={Navigation_Category_Config.id} className="settings-scrollbar-hidden w-full !rounded-none">
+          <Padded>
+            <div className="space-y-2">
+              {Navigation_Subcategories.map((sub) => {
+                const Has_Children =
+                  Get_Child_Subcategories(Navigation_Category_Config.id, sub.id).length > 0;
+                return (
+                  <Button
+                    key={sub.id}
+                    Label={sub.label}
+                    Icon={sub.icon}
+                    Variant="Secondary"
+                    Height={48}
+                    On_Click={(Event) =>
+                      Has_Children
+                        ? Open_Subcategory_Group(Navigation_Category_Config.id, sub.id)
+                        : Open_Leaf(
+                            Get_Path(Navigation_Category_Config.id, sub.id),
+                            sub.label,
+                            Event
+                          )
+                    }
+                  />
+                );
+              })}
+            </div>
+          </Padded>
+        </Scroll_Area>
+      </>
+    );
+  }
+
+  if (
+    View === "child_subcategories" &&
+    Navigation_Category_Config &&
+    Navigation_Subcategory_Config
+  ) {
+    return (
+      <>
+        {Scrollbar_Styles}
+        <Scroll_Area
+          key={`${Navigation_Category_Config.id}-${Navigation_Subcategory_Config.id}-children`}
+          className="settings-scrollbar-hidden w-full !rounded-none"
+        >
+          <Padded>
+            <div className="space-y-2">
+              {Navigation_Children.map((child) => (
+                <Button
+                  key={child.id}
+                  Label={child.label}
+                  Icon={child.icon}
+                  Variant="Secondary"
+                  Height={48}
+                  On_Click={(Event) =>
+                    Open_Leaf(
+                      Get_Path(
+                        Navigation_Category_Config.id,
+                        Navigation_Subcategory_Config.id,
+                        child.id
+                      ),
+                      child.label,
+                      Event
+                    )
+                  }
+                />
+              ))}
+            </div>
+          </Padded>
+        </Scroll_Area>
+      </>
     );
   }
 
   return (
-    <Scroll_Area key="content" className="w-full !rounded-none">
-      {children}
-    </Scroll_Area>
+    <>
+      {Scrollbar_Styles}
+      <Scroll_Area key="content" className="settings-scrollbar-hidden w-full !rounded-none">
+        <Padded>{children}</Padded>
+      </Scroll_Area>
+    </>
   );
 }

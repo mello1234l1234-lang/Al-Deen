@@ -1,66 +1,38 @@
-import React from "react";
+import type { Theme_Mode } from "@Web/Component/UI/Button/Types";
 
-export type Container_Theme_Mode = "Light" | "Dark";
-
-export type Container_Variant = "Primary" | "Secondary";
-
-export type Container_Preset_Name = "Default";
-
-export interface Spacing_Configuration {
+// Ruimte rondom of binnen de container, in px.
+export interface Container_Spacing {
   Top: number;
   Right: number;
   Bottom: number;
   Left: number;
 }
 
+export type Container_Title_Align = "Left" | "Center" | "Right";
+export type Container_Title_Position = "Inside" | "Outside";
+
+// Een container heeft geen states en geen varianten: per thema één configuratie.
 export interface Container_Configuration {
   BG_Color: string;
-  Text_Color: string;
-
-  Border_Color: string;
-  Border_Width: number;
   Border_Radius: number;
-
-  Padding: Spacing_Configuration;
-  Margin: Spacing_Configuration;
-
-  Gap: number;
-
   Has_Border: boolean;
+  Border_Color: string;
+  // Buitenschaduw. "none" voor geen schaduw.
+  Shadow: string;
+
+  // Alleen voor glas-presets. Zelfde velden als Button.
+  Glass_Inner_Shadow?: string;
+  Glass_Backdrop_Filter?: string;
+
+  // Titel-instellingen vanuit de preset/configuratie.
+  Title_In_Container?: boolean;
+  Title_Position?: Container_Title_Position;
+  Title_Align?: Container_Title_Align;
+
+  Padding: Container_Spacing;
+  Margin: Container_Spacing;
 }
 
-// Zelfde opbouw als Button_Configuration_Map: Theme -> Variant -> configuratie.
 export type Container_Configuration_Map = {
-  [Theme in Container_Theme_Mode]: {
-    [Variant in Container_Variant]: Container_Configuration;
-  };
+  [Theme in Theme_Mode]: Container_Configuration;
 };
-
-export interface Container_Properties {
-  children?: React.ReactNode;
-
-  Variant?: Container_Variant;
-
-  // Overschrijft het thema voor alleen deze container.
-  Theme?: Container_Theme_Mode;
-
-  Width?: React.CSSProperties["width"];
-  Height?: React.CSSProperties["height"];
-
-  Padding?: number;
-  Padding_Horizontal?: number;
-  Padding_Vertical?: number;
-
-  Margin?: number;
-  Gap?: number;
-
-  Background_Color?: string;
-  Text_Color?: string;
-
-  Border_Color?: string;
-  Border_Width?: number;
-  Border_Radius?: number;
-
-  Class_Name_String?: string;
-  Style_Properties?: React.CSSProperties;
-}

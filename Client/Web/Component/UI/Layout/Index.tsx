@@ -14,7 +14,6 @@ import { Use_Page_Transition_Optional } from "@Web/Component/UI/Page_Transition/
 import { Use_UI } from "@Web/Context/UI";
 import { Class_Names } from "@/Library/Utility";
 
-import { Settings_Sidebar } from "@Web/Component/Settings/Index";
 import Spotlight_Search from "@Web/Component/UI/Layout/Button/Search/Index";
 
 interface Layout_Properties {
@@ -82,8 +81,9 @@ function Layout_Root({ children }: Layout_Properties) {
         {
           // Door Desktop (Settings) gebruikt voor een vaste hoogte.
           "--header-h": `${Show_Header ? Header_Height : 0}px`,
-          // Totale verticale padding van <main>: pt-8 + pb-8 of pt-4 + pb-4.
-          "--main-pad-y": Has_Cover ? "4rem" : "2rem",
+          // Echte verticale padding van <main>: pt-4 + pb-4 zonder cover. Met
+          // cover heeft <main> er geen; de Viewport regelt die zelf.
+          "--main-pad-y": Has_Cover ? "0px" : "2rem",
         } as React.CSSProperties
       }
     >
@@ -107,14 +107,13 @@ function Layout_Root({ children }: Layout_Properties) {
             "flex-1",
             // Cover: de cover zit 16px (px-4) en 8px (pt-2) / 16px (pb-4) van
             // de rand. Hier komt px-2 en py-4 binnen de cover bovenop.
-            Has_Cover ? "px-8 pt-8 pb-8" : "px-4 pt-4 pb-4"
+            Has_Cover ? "" : "px-4 pt-4 pb-4"
           )}
         >
           {children}
         </main>
       </Page_Transition_Viewport>
 
-      <Settings_Sidebar />
       <Spotlight_Search />
     </div>
   );

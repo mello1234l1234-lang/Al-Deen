@@ -13,6 +13,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { Use_UI } from "@Web/Context/UI";
 import { Page_Transition_Types } from "./Type/Index";
+import { Default_Page_Transition_Configuration } from "./Preset/Default";
 import type {
   Overlay_Extra_Style,
   Overlay_Mode,
@@ -38,6 +39,10 @@ interface Page_Transition_Entry {
   From_Path: string;
   To_Path: string;
   Origin: Page_Transition_Origin;
+  Origin_Element?: HTMLElement | null;
+  Origin_Key?: string | null;
+  Sidebar_Scroll_Container?: HTMLElement | null;
+  Sidebar_Scroll_Top?: number | null;
   Target_Position?: Page_Transition_Origin | null;
   Clip_Rect?: Page_Transition_Origin | null;
   Label: string;
@@ -60,14 +65,26 @@ interface Overlay_State {
   Mode: Overlay_Mode;
   Persist_In_Section?: boolean;
   Settled?: boolean;
+  // De originele knop en scrollpositie waarop deze cover is gestart.
+  Origin_Element?: HTMLElement | null;
+  // Stabiele sidebar-key: de originele subcategorie kan bij inklappen
+  // unmounten en na tijdelijk openklappen als nieuw DOM-element terugkomen.
+  Origin_Key?: string | null;
+  Sidebar_Scroll_Container?: HTMLElement | null;
+  Sidebar_Scroll_Top?: number | null;
 }
 
 interface Queued_Transition_Item {
   Path: string;
   Origin: Page_Transition_Origin;
+  Origin_Element?: HTMLElement | null;
+  Sidebar_Scroll_Container?: HTMLElement | null;
+  // Scrollpositie op het moment dat de volgende knop wordt aangeklikt.
+  Click_Scroll_Top?: number | null;
   Label: string;
   Navigate: () => void;
   Look_Request: Transition_Look;
+  On_Previous_Close_Done?: () => void;
 }
 
 interface Actions_Type {
@@ -76,7 +93,10 @@ interface Actions_Type {
     Origin: Page_Transition_Origin,
     Label: string,
     Navigate: () => void,
-    Look: Transition_Look
+    Look: Transition_Look,
+    Origin_Element?: HTMLElement | null,
+    Sidebar_Scroll_Container?: HTMLElement | null,
+    On_Previous_Close_Done?: () => void
   ) => void;
   Preview_Transition: (
     Origin: Page_Transition_Origin,
@@ -92,6 +112,8 @@ interface State_Type {
   // Thema waarvan de cover-configuratie wordt gebruikt (volgt live het gekozen thema).
   Cover_Theme: Theme_Mode;
   Active_Transition_Theme: Theme_Mode | null;
+  Overlay_Mode: Overlay_Mode | null;
+  Is_Settled: boolean;
   // Uiterlijk van het contentvlak binnen een sectie (null = geen vlak).
   Panel: { Is_Dark: boolean; Text_Color: string } | null;
 }
@@ -116,12 +138,30 @@ const To_Origin = (Element: HTMLElement): Page_Transition_Origin | null => {
 
   if (Rect.width <= 0 || Rect.height <= 0) return null;
 
+  // Read the radius from the actual rendered origin (the clicked button).
+  const Radius_Value = window.getComputedStyle(Element).borderTopLeftRadius;
+  const Radius_Parts = Radius_Value.trim().split(/\s+/);
+  const To_Pixels = (Value: string, Size: number) => {
+    const Parsed = Number.parseFloat(Value);
+    if (!Number.isFinite(Parsed)) return 0;
+    return Value.endsWith("%") ? (Parsed / 100) * Size : Parsed;
+  };
+  const Radius_X = To_Pixels(Radius_Parts[0] || "0", Rect.width);
+  const Radius_Y = To_Pixels(
+    Radius_Parts[1] || Radius_Parts[0] || "0",
+    Rect.height
+  );
+  const Border_Radius = Math.max(
+    0,
+    Math.min(Radius_X, Radius_Y, Rect.width / 2, Rect.height / 2)
+  );
+
   return {
     X: Rect.left,
     Y: Rect.top,
     Width: Rect.width,
     Height: Rect.height,
-    Border_Radius: 0,
+    Border_Radius,
   };
 };
 
@@ -134,7 +174,9 @@ export const Use_Transition_Navigate = () => {
       Path: string,
       Element: HTMLElement | null,
       Label = "",
-      Look: Transition_Look = {}
+      Look: Transition_Look = {},
+      Sidebar_Scroll_Container: HTMLElement | null = null,
+      On_Previous_Close_Done?: () => void
     ) => {
       const Go = () => Navigate(Path);
       const Origin = Element ? To_Origin(Element) : null;
@@ -144,7 +186,16 @@ export const Use_Transition_Navigate = () => {
         return;
       }
 
-      Actions.Navigate_With_Transition(Path, Origin, Label, Go, Look);
+      Actions.Navigate_With_Transition(
+        Path,
+        Origin,
+        Label,
+        Go,
+        Look,
+        Element,
+        Sidebar_Scroll_Container,
+        On_Previous_Close_Done
+      );
     },
     [Actions, Navigate]
   );
@@ -191,21 +242,121 @@ const Frames = (Count: number) =>
     Step(Count);
   });
 
-const Find_Origin_Element = (
-  Origin: Page_Transition_Origin
+const Restore_Sidebar_Scroll = (
+  Container?: HTMLElement | null,
+  Scroll_Top?: number | null,
+  Anchor_Element?: HTMLElement | null,
+  Anchor_Position?: Page_Transition_Origin | null
+) => {
+  if (!Container || Scroll_Top === null || Scroll_Top === undefined) return;
+  if (!Container.isConnected) return;
+
+  const Set_Instantly = (Next_Top: number) => {
+    // Voorkom dat een eventuele CSS scroll-behavior:smooth de twee fasen laat
+    // overlappen. Het scrollen moet vóór de volgende meting direct klaar zijn.
+    const Previous_Behavior = Container.style.scrollBehavior;
+    Container.style.scrollBehavior = "auto";
+    Container.scrollTop = Math.max(
+      0,
+      Math.min(Next_Top, Container.scrollHeight - Container.clientHeight)
+    );
+    Container.style.scrollBehavior = Previous_Behavior;
+  };
+
+  Set_Instantly(Scroll_Top);
+
+  // Als de hoogte van de sidebar sinds de momentopname veranderde, kan dezelfde
+  // scrollTop niet exact dezelfde schermpositie opleveren. Gebruik daarom de
+  // oorspronkelijke knop als anker en corrigeer alleen het resterende verschil.
+  if (Anchor_Element?.isConnected && Anchor_Position) {
+    const Current_Rect = Anchor_Element.getBoundingClientRect();
+    const Delta_Y = Current_Rect.top - Anchor_Position.Y;
+    if (Math.abs(Delta_Y) > 0.5) {
+      Set_Instantly(Container.scrollTop + Delta_Y);
+    }
+  }
+};
+
+const Get_Settings_Origin_Key = (
+  Origin_Element?: HTMLElement | null
+): string | null => {
+  const Wrapper = Origin_Element?.closest(
+    "[data-settings-key]"
+  ) as HTMLElement | null;
+  return Wrapper?.getAttribute("data-settings-key") ?? null;
+};
+
+// Zoek een opnieuw gemounte sidebar-knop op basis van zijn stabiele key.
+// Een ingeklapte oudercategorie kan de oorspronkelijke DOM-node verwijderen;
+// de tijdelijke uitbreiding maakt dezelfde rij opnieuw aan, maar met een
+// andere HTMLElement-referentie.
+const Resolve_Settings_Origin_Element = (
+  Origin_Element?: HTMLElement | null,
+  Origin_Key?: string | null
 ): HTMLElement | null => {
-  if (typeof document === "undefined") return null;
+  if (Origin_Element?.isConnected) return Origin_Element;
+  if (!Origin_Key || typeof document === "undefined") return null;
 
-  const Hit = document.elementFromPoint(
-    Origin.X + Origin.Width / 2,
-    Origin.Y + Origin.Height / 2
-  );
+  const Wrapper = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-settings-key]")
+  ).find((Element) => Element.getAttribute("data-settings-key") === Origin_Key);
 
-  if (!(Hit instanceof HTMLElement)) return null;
+  if (!Wrapper) return null;
 
   return (
-    (Hit.closest("button, a, [role='button']") as HTMLElement | null) ?? Hit
+    (Wrapper.querySelector(
+      "button, [role='button'], a"
+    ) as HTMLElement | null) ?? Wrapper
   );
+};
+
+const Find_Origin_Container = (
+  Origin: Page_Transition_Origin,
+  Origin_Element?: HTMLElement | null
+): HTMLElement | null => {
+  // Wanneer een exacte bronreferentie is meegegeven, gebruik die dan uitsluitend.
+  // Een losgekoppelde bron mag niet worden vervangen door een andere knop op
+  // dezelfde viewportcoördinaten.
+  if (Origin_Element) {
+    if (!Origin_Element.isConnected) return null;
+    const Settings_Wrapper = Origin_Element.closest(
+      "[data-settings-key]"
+    ) as HTMLElement | null;
+    if (Settings_Wrapper) return Settings_Wrapper;
+
+    const Interactive = Origin_Element.closest(
+      "button, a, [role='button']"
+    ) as HTMLElement | null;
+    return (
+      (Interactive?.parentElement as HTMLElement | null) ??
+      Interactive ??
+      Origin_Element
+    );
+  }
+
+  if (typeof document === "undefined") return null;
+
+  const Center_X = Origin.X + Origin.Width / 2;
+  const Center_Y = Origin.Y + Origin.Height / 2;
+  const Elements = document.elementsFromPoint(Center_X, Center_Y);
+
+  for (const El of Elements) {
+    if (!(El instanceof HTMLElement)) continue;
+    const Wrapper = El.closest("[data-settings-key]") as HTMLElement | null;
+    if (Wrapper) return Wrapper;
+  }
+
+  for (const El of Elements) {
+    if (!(El instanceof HTMLElement)) continue;
+    const Interactive = El.closest(
+      "button, a, [role='button']"
+    ) as HTMLElement | null;
+    if (Interactive) {
+      return (Interactive.parentElement as HTMLElement | null) ?? Interactive;
+    }
+  }
+
+  return null;
 };
 
 /* ----------------------------- Provider ----------------------------- */
@@ -232,12 +383,29 @@ export const Page_Transition_Provider = ({
   const Covered_Ref = useRef(false);
   const Hidden_Element_Ref = useRef<HTMLElement | null>(null);
   const Overlay_Id = useRef(0);
-  // Laatste cover die onder de content ligt; blijft staan tijdens de volgende.
   const Last_Settled_Ref = useRef<Overlay_State | null>(null);
+  const Current_Overlay_Ref = useRef<Overlay_State | null>(null);
 
-  const [Overlay, Set_Overlay] = useState<Overlay_State | null>(null);
+  const [Overlay, Set_Overlay_State] = useState<Overlay_State | null>(null);
   const [Is_Transitioning, Set_Is_Transitioning] = useState(false);
   const [Is_Covered, Set_Is_Covered] = useState(false);
+
+  const Set_Overlay = useCallback(
+    (
+      Updater:
+        | Overlay_State
+        | null
+        | ((Previous: Overlay_State | null) => Overlay_State | null)
+    ) => {
+      Set_Overlay_State((Previous) => {
+        const Next =
+          typeof Updater === "function" ? Updater(Previous) : Updater;
+        Current_Overlay_Ref.current = Next;
+        return Next;
+      });
+    },
+    []
+  );
 
   const Should_Hide_Origin = useCallback(
     () =>
@@ -253,20 +421,22 @@ export const Page_Transition_Provider = ({
     if (Element) {
       Element.style.visibility = "";
       Element.style.opacity = "";
+      Element.style.pointerEvents = "";
     }
   }, []);
 
   const Hide_Origin = useCallback(
-    (Origin: Page_Transition_Origin) => {
+    (Origin: Page_Transition_Origin, Origin_Element?: HTMLElement | null) => {
       if (!Should_Hide_Origin()) return;
 
       Show_Origin();
 
-      const Element = Find_Origin_Element(Origin);
+      const Element = Find_Origin_Container(Origin, Origin_Element);
       if (!Element) return;
 
       Element.style.visibility = "hidden";
       Element.style.opacity = "0";
+      Element.style.pointerEvents = "none";
       Hidden_Element_Ref.current = Element;
     },
     [Should_Hide_Origin, Show_Origin]
@@ -353,12 +523,19 @@ export const Page_Transition_Provider = ({
       Origin: Page_Transition_Origin,
       Label: string,
       Navigate: () => void,
-      Look_Request: Transition_Look
+      Look_Request: Transition_Look,
+      Origin_Element?: HTMLElement | null,
+      Sidebar_Scroll_Container?: HTMLElement | null,
+      On_Previous_Close_Done?: () => void
     ) => {
       const Target = Normalize_Path(Path);
+      const Sidebar_Scroll_Top = Sidebar_Scroll_Container?.scrollTop ?? null;
       const Look = Get_Button_Look(Look_Request);
+      const Type_Module =
+        Page_Transition_Types[Latest_UI.current.Page_Transition_Type];
       const Is_Sticky_Target = Get_Sticky_Prefix(Target) !== null;
       const Has_Section_Target =
+        Type_Module.Persists_Cover &&
         Is_Sticky_Target &&
         (Boolean(Look_Request?.Target_Position) ||
           Boolean(Look_Request?.Opposite_Theme));
@@ -367,6 +544,10 @@ export const Page_Transition_Provider = ({
         From_Path: Last_Pathname.current,
         To_Path: Target,
         Origin,
+        Origin_Element,
+        Origin_Key: Get_Settings_Origin_Key(Origin_Element),
+        Sidebar_Scroll_Container,
+        Sidebar_Scroll_Top,
         Target_Position: Look_Request?.Target_Position ?? null,
         Clip_Rect: Look_Request?.Clip_Rect ?? null,
         Label,
@@ -378,11 +559,14 @@ export const Page_Transition_Provider = ({
       Pending_Navigation.current = Navigate;
       Pending_Path.current = Target;
 
-      Hide_Origin(Origin);
+      Hide_Origin(Origin, Origin_Element);
 
       Set_Overlay({
         Id: ++Overlay_Id.current,
-        Origin: { ...Origin, Border_Radius: Look.Radius },
+        Origin: {
+          ...Origin,
+          Border_Radius: Look_Request?.Border_Radius ?? Origin.Border_Radius,
+        },
         Target_Position: Look_Request?.Target_Position ?? null,
         Clip_Rect: Look_Request?.Clip_Rect ?? null,
         Label,
@@ -394,9 +578,52 @@ export const Page_Transition_Provider = ({
         Mode: "open",
         Persist_In_Section: Has_Section_Target,
         Settled: false,
+        Origin_Element,
+        Origin_Key: Get_Settings_Origin_Key(Origin_Element),
+        Sidebar_Scroll_Container,
+        Sidebar_Scroll_Top,
       });
     },
-    [Get_Button_Look, Hide_Origin, Set_Transitioning]
+    [Get_Button_Look, Hide_Origin, Set_Transitioning, Set_Overlay]
+  );
+
+  const Begin_Queued_Close = useCallback(
+    (Current: Overlay_State, Queued: Queued_Transition_Item) => {
+      // De vorige leaf kan inmiddels unmount zijn doordat zijn oudergroep
+      // dichtgeklapt werd. Desktop opent vóór deze stap tijdelijk de ancestors;
+      // resolve daarom de nieuwe DOM-node via de stabiele data-settings-key.
+      const Restored_Origin_Element = Resolve_Settings_Origin_Element(
+        Current.Origin_Element,
+        Current.Origin_Key
+      );
+      // Herstel met de oorspronkelijke klik-coördinaten als anker. De huidige
+      // scrollpositie kan intussen sterk verschillen en mag de oude cover niet
+      // naar een nieuwe, willekeurige schermpositie verplaatsen.
+      Restore_Sidebar_Scroll(
+        Current.Sidebar_Scroll_Container,
+        Current.Sidebar_Scroll_Top,
+        Restored_Origin_Element,
+        Current.Origin
+      );
+
+      // Na het herstellen van scroll meten we de opnieuw gemounte rij opnieuw.
+      const Measured_Origin = Restored_Origin_Element
+        ? To_Origin(Restored_Origin_Element) ?? Current.Origin
+        : Current.Origin;
+
+      Last_Settled_Ref.current = null;
+      Hide_Origin(Measured_Origin, Restored_Origin_Element);
+      Set_Transitioning(true);
+      Set_Overlay({
+        ...Current,
+        Origin: Measured_Origin,
+        Origin_Element: Restored_Origin_Element,
+        Mode: "close",
+        Settled: false,
+      });
+      Queued_Transition_Ref.current = Queued;
+    },
+    [Hide_Origin, Set_Overlay, Set_Transitioning]
   );
 
   const Finish_Open = useCallback(async () => {
@@ -405,16 +632,19 @@ export const Page_Transition_Provider = ({
 
     await Frames(2);
 
-    Set_Covered(true);
+    const Type_Module =
+      Page_Transition_Types[Latest_UI.current.Page_Transition_Type];
+    Set_Covered(Type_Module.Persists_Cover);
     Set_Transitioning(false);
 
     await Frames(2);
 
     if (!Is_Transitioning_Ref.current) {
+      const Queued = Queued_Transition_Ref.current;
+
       Set_Overlay((Current_Overlay) => {
         if (!Current_Overlay) return null;
         if (Current_Overlay.Persist_In_Section) {
-          // Route is geladen: overlay zakt onder de content en blokkeert niets.
           const Settled_Overlay: Overlay_State = {
             ...Current_Overlay,
             Mode: "hold",
@@ -426,19 +656,43 @@ export const Page_Transition_Provider = ({
         return null;
       });
 
-      const Queued = Queued_Transition_Ref.current;
+      if (Queued && Current_Overlay_Ref.current?.Persist_In_Section) {
+        const Current = Current_Overlay_Ref.current;
+        Begin_Queued_Close(Current, Queued);
+        return;
+      }
+
       Queued_Transition_Ref.current = null;
       if (Queued) {
+        Restore_Sidebar_Scroll(
+          Queued.Sidebar_Scroll_Container,
+          Queued.Click_Scroll_Top,
+          Queued.Origin_Element,
+          Queued.Origin
+        );
+        await Frames(2);
+        const Refreshed_Origin =
+          Queued.Origin_Element?.isConnected
+            ? To_Origin(Queued.Origin_Element)
+            : null;
         Start_Transition_Now(
           Queued.Path,
-          Queued.Origin,
+          Refreshed_Origin ?? Queued.Origin,
           Queued.Label,
           Queued.Navigate,
-          Queued.Look_Request
+          Queued.Look_Request,
+          Queued.Origin_Element,
+          Queued.Sidebar_Scroll_Container
         );
       }
     }
-  }, [Set_Covered, Set_Transitioning, Start_Transition_Now]);
+  }, [
+    Begin_Queued_Close,
+    Set_Covered,
+    Set_Transitioning,
+    Set_Overlay,
+    Start_Transition_Now,
+  ]);
 
   useEffect(() => {
     if (!Waiting_Route.current || Pending_Path.current === null) return;
@@ -476,7 +730,7 @@ export const Page_Transition_Provider = ({
     if (Last_Pathname.current === Pending_Path.current) {
       void Finish_Open();
     }
-  }, [Finish_Open, Set_Transitioning, Show_Origin]);
+  }, [Finish_Open, Set_Overlay, Set_Transitioning, Show_Origin]);
 
   const Navigate_With_Transition = useCallback(
     (
@@ -484,7 +738,10 @@ export const Page_Transition_Provider = ({
       Origin: Page_Transition_Origin,
       Label: string,
       Navigate: () => void,
-      Look_Request: Transition_Look
+      Look_Request: Transition_Look,
+      Origin_Element?: HTMLElement | null,
+      Sidebar_Scroll_Container?: HTMLElement | null,
+      On_Previous_Close_Done?: () => void
     ) => {
       if (!Latest_UI.current.Page_Transition_Enabled) {
         Navigate();
@@ -492,28 +749,67 @@ export const Page_Transition_Provider = ({
       }
 
       const Target = Normalize_Path(Path);
+      const Type_Module =
+        Page_Transition_Types[Latest_UI.current.Page_Transition_Type];
       const Is_Sticky_Target = Get_Sticky_Prefix(Target) !== null;
       const Has_Section_Target =
+        Type_Module.Persists_Cover &&
         Is_Sticky_Target &&
         (Boolean(Look_Request?.Target_Position) ||
           Boolean(Look_Request?.Opposite_Theme));
 
+      const Active_Overlay = Current_Overlay_Ref.current;
+      const Queued_Item: Queued_Transition_Item = {
+        Path,
+        Origin,
+        Origin_Element,
+        Sidebar_Scroll_Container,
+        Click_Scroll_Top: Sidebar_Scroll_Container?.scrollTop ?? null,
+        Label,
+        Navigate,
+        Look_Request,
+        On_Previous_Close_Done,
+      };
+
+      if (
+        Has_Section_Target &&
+        Active_Overlay &&
+        Active_Overlay.Persist_In_Section &&
+        Active_Overlay.Settled &&
+        !Is_Transitioning_Ref.current
+      ) {
+        if (
+          Normalize_Path(Last_Pathname.current) === Target &&
+          Math.abs(Active_Overlay.Origin.X - Origin.X) < 2 &&
+          Math.abs(Active_Overlay.Origin.Y - Origin.Y) < 2
+        ) {
+          return;
+        }
+
+        Last_Settled_Ref.current = null;
+        Is_Preview_Ref.current = false;
+        Begin_Queued_Close(Active_Overlay, Queued_Item);
+        return;
+      }
+
       if (Is_Transitioning_Ref.current) {
         if (Has_Section_Target) {
-          Queued_Transition_Ref.current = {
-            Path,
-            Origin,
-            Label,
-            Navigate,
-            Look_Request,
-          };
+          Queued_Transition_Ref.current = Queued_Item;
         }
         return;
       }
 
-      Start_Transition_Now(Path, Origin, Label, Navigate, Look_Request);
+      Start_Transition_Now(
+        Path,
+        Origin,
+        Label,
+        Navigate,
+        Look_Request,
+        Origin_Element,
+        Sidebar_Scroll_Container
+      );
     },
-    [Start_Transition_Now]
+    [Begin_Queued_Close, Start_Transition_Now]
   );
 
   const Preview_Transition = useCallback(
@@ -534,7 +830,10 @@ export const Page_Transition_Provider = ({
 
       Set_Overlay({
         Id: ++Overlay_Id.current,
-        Origin: { ...Origin, Border_Radius: Look.Radius },
+        Origin: {
+          ...Origin,
+          Border_Radius: Look_Request?.Border_Radius ?? Origin.Border_Radius,
+        },
         Target_Position: Look_Request?.Target_Position ?? null,
         Clip_Rect: Look_Request?.Clip_Rect ?? null,
         Label,
@@ -547,11 +846,63 @@ export const Page_Transition_Provider = ({
         Settled: false,
       });
     },
-    [Get_Button_Look, Hide_Origin, Set_Transitioning]
+    [Get_Button_Look, Hide_Origin, Set_Overlay, Set_Transitioning]
   );
 
-  const Finish_Back = useCallback(() => {
-    // Na een preview binnen een sectie komt het categorievlak terug.
+  const Finish_Back = useCallback(async () => {
+    const Queued = Queued_Transition_Ref.current;
+
+    if (Queued && !Is_Preview_Ref.current) {
+      Last_Settled_Ref.current = null;
+      Show_Origin();
+      Set_Overlay(null);
+
+      // Dit punt wordt pas bereikt nadat de oude cover volledig is teruggevlogen.
+      // Laat de sidebar nu de tijdelijk geopende ancestors sluiten, vóórdat de
+      // nieuwe bestemming wordt gemeten of de nieuwe cover start.
+      const Latest_Queued = Queued_Transition_Ref.current ?? Queued;
+      Latest_Queued.On_Previous_Close_Done?.();
+
+      // Nadat de oude cover volledig is ingeklapt, terug naar de positie waar
+      // de gebruiker de volgende knop aanklikte. Meet daarna de knop opnieuw:
+      // de oude viewport-coördinaten worden nooit blind hergebruikt.
+      Queued_Transition_Ref.current = null;
+
+      Restore_Sidebar_Scroll(
+        Latest_Queued.Sidebar_Scroll_Container,
+        Latest_Queued.Click_Scroll_Top,
+        Latest_Queued.Origin_Element,
+        Latest_Queued.Origin
+      );
+      await Frames(2);
+
+      // Een tweede meting na de layout-frame vangt eventuele Radix viewport-
+      // correcties op. De nieuwe origin wordt hierna opnieuw uit de DOM gelezen.
+      Restore_Sidebar_Scroll(
+        Latest_Queued.Sidebar_Scroll_Container,
+        Latest_Queued.Click_Scroll_Top,
+        Latest_Queued.Origin_Element,
+        Latest_Queued.Origin
+      );
+      await Frames(1);
+
+      const Refreshed_Origin =
+        Latest_Queued.Origin_Element?.isConnected
+          ? To_Origin(Latest_Queued.Origin_Element)
+          : null;
+
+      Start_Transition_Now(
+        Latest_Queued.Path,
+        Refreshed_Origin ?? Latest_Queued.Origin,
+        Latest_Queued.Label,
+        Latest_Queued.Navigate,
+        Latest_Queued.Look_Request,
+        Latest_Queued.Origin_Element,
+        Latest_Queued.Sidebar_Scroll_Container
+      );
+      return;
+    }
+
     const Restored =
       Is_Preview_Ref.current && Get_Sticky_Prefix(Last_Pathname.current)
         ? Last_Settled_Ref.current
@@ -562,8 +913,20 @@ export const Page_Transition_Provider = ({
     Show_Origin();
     Set_Overlay(Restored);
     Set_Transitioning(false);
-    Set_Covered(Is_Destination_Path(Last_Pathname.current));
-  }, [Is_Destination_Path, Set_Covered, Set_Transitioning, Show_Origin]);
+    const Type_Module =
+      Page_Transition_Types[Latest_UI.current.Page_Transition_Type];
+    Set_Covered(
+      Type_Module.Persists_Cover &&
+        Is_Destination_Path(Last_Pathname.current)
+    );
+  }, [
+    Is_Destination_Path,
+    Set_Covered,
+    Set_Overlay,
+    Set_Transitioning,
+    Show_Origin,
+    Start_Transition_Now,
+  ]);
 
   useLayoutEffect(() => {
     const Previous = Last_Pathname.current;
@@ -575,9 +938,14 @@ export const Page_Transition_Provider = ({
     if (Is_Transitioning_Ref.current) return;
     if (!Latest_UI.current.Page_Transition_Enabled) return;
 
-    // Binnen Settings geen terug-animatie: die zou het categorievlak weghalen.
     const Previous_Prefix = Get_Sticky_Prefix(Previous);
-    if (Previous_Prefix && Previous_Prefix === Get_Sticky_Prefix(Current)) {
+    const Type_Module =
+      Page_Transition_Types[Latest_UI.current.Page_Transition_Type];
+    if (
+      Type_Module.Persists_Cover &&
+      Previous_Prefix &&
+      Previous_Prefix === Get_Sticky_Prefix(Current)
+    ) {
       Set_Covered(true);
       return;
     }
@@ -612,16 +980,34 @@ export const Page_Transition_Provider = ({
     History_Ref.current = History.slice(0, Found_Index);
 
     const Look = Get_Button_Look({ ...Entry.Look, State: "Default" });
-    const Still_Covered = Is_Destination_Path(Current);
+    const Still_Covered =
+      Type_Module.Persists_Cover && Is_Destination_Path(Current);
 
     Is_Preview_Ref.current = false;
     Set_Transitioning(true);
 
-    Hide_Origin(Entry.Origin);
+    const Back_Origin_Element = Resolve_Settings_Origin_Element(
+      Entry.Origin_Element,
+      Entry.Origin_Key
+    );
+    Restore_Sidebar_Scroll(
+      Entry.Sidebar_Scroll_Container,
+      Entry.Sidebar_Scroll_Top,
+      Back_Origin_Element,
+      Entry.Origin
+    );
+    const Back_Origin = Back_Origin_Element
+      ? To_Origin(Back_Origin_Element) ?? Entry.Origin
+      : Entry.Origin;
+    Hide_Origin(Back_Origin, Back_Origin_Element);
 
     Set_Overlay({
       Id: ++Overlay_Id.current,
-      Origin: { ...Entry.Origin, Border_Radius: Look.Radius },
+      Origin: {
+        ...Back_Origin,
+        Border_Radius:
+          Entry.Look?.Border_Radius ?? Back_Origin.Border_Radius,
+      },
       Target_Position: Entry.Target_Position ?? null,
       Clip_Rect: Entry.Clip_Rect ?? null,
       Label: Entry.Label,
@@ -632,6 +1018,10 @@ export const Page_Transition_Provider = ({
       Opposite: Boolean(Entry.Look.Opposite_Theme),
       Mode: "hold",
       Settled: false,
+      Origin_Element: Back_Origin_Element,
+      Origin_Key: Entry.Origin_Key,
+      Sidebar_Scroll_Container: Entry.Sidebar_Scroll_Container,
+      Sidebar_Scroll_Top: Entry.Sidebar_Scroll_Top,
     });
 
     void (async () => {
@@ -650,28 +1040,50 @@ export const Page_Transition_Provider = ({
     Hide_Origin,
     Show_Origin,
     Set_Covered,
+    Set_Overlay,
     Set_Transitioning,
   ]);
 
   const Type_Module = Page_Transition_Types[UI_State.Page_Transition_Type];
   const Overlay_Component = Type_Module.Overlay;
 
-  // Een geladen vlak volgt live het app-thema, anders geldt het thema van bij de klik.
+  // An element-level Selection owns its Theme, including Automatic (system).
+  // With no local Selection, Page Transition follows General and preserves the
+  // existing per-layer Light/Dark behavior during opposite-theme transitions.
+  const Has_Local_Page_Transition_Selection = Boolean(
+    UI_State.Storage.Page_Transition.Selection
+  );
+
   const Get_Layer_Theme = (Layer: Overlay_State): Theme_Mode => {
-    if (!Layer.Settled) return Layer.Theme;
-    return Layer.Opposite
-      ? Flip_Theme(UI_State.Resolved_Theme)
+    const Base_Theme = Has_Local_Page_Transition_Selection
+      ? UI_State.Page_Transition_Resolved_Theme
       : UI_State.Resolved_Theme;
+
+    if (!Layer.Settled) {
+      return Has_Local_Page_Transition_Selection ? Base_Theme : Layer.Theme;
+    }
+
+    return Layer.Opposite ? Flip_Theme(Base_Theme) : Base_Theme;
   };
 
   const Get_Configuration = (Theme: Theme_Mode) =>
-    UI_State.Page_Transition_Customization[Theme][UI_State.Page_Transition_Type];
+    UI_State.Page_Transition_Customization[Theme]?.[
+      UI_State.Page_Transition_Type
+    ] ??
+    Default_Page_Transition_Configuration[Theme][
+      UI_State.Page_Transition_Type
+    ];
 
-  // Basislaag (Settings): een categorie-overlay of preview verandert hier niets aan.
+  const Default_Page_Transition_Theme = Has_Local_Page_Transition_Selection
+    ? UI_State.Page_Transition_Resolved_Theme
+    : UI_State.Resolved_Theme;
+
   const Cover_Theme: Theme_Mode =
     Overlay && !Overlay.Persist_In_Section && !Is_Preview_Ref.current
-      ? Overlay.Theme
-      : UI_State.Resolved_Theme;
+      ? Has_Local_Page_Transition_Selection
+        ? UI_State.Page_Transition_Resolved_Theme
+        : Overlay.Theme
+      : Default_Page_Transition_Theme;
 
   const Cover_Is_Dark = Type_Module.Is_Cover_Dark(
     Get_Configuration(Cover_Theme)
@@ -681,16 +1093,13 @@ export const Page_Transition_Provider = ({
   else if (Overlay.Settled) Last_Settled_Ref.current = Overlay;
 
   const Underlay =
-    Overlay &&
-    !Overlay.Settled &&
-    (Overlay.Persist_In_Section || Is_Preview_Ref.current)
+    Overlay && !Overlay.Settled && Is_Preview_Ref.current
       ? Last_Settled_Ref.current
       : null;
   const Layers = [Underlay, Overlay].filter(
     (Layer): Layer is Overlay_State => Layer !== null
   );
 
-  // Het contentvlak dat nu onder de inhoud ligt.
   const Panel_Layer = Overlay?.Settled ? Overlay : Underlay;
   const Panel_Configuration = Panel_Layer
     ? Get_Configuration(Get_Layer_Theme(Panel_Layer))
@@ -710,10 +1119,12 @@ export const Page_Transition_Provider = ({
   const State_Value = useMemo(
     () => ({
       Is_Transitioning,
-      Is_Covered,
+      Is_Covered: Is_Covered && Type_Module.Persists_Cover,
       Cover_Is_Dark,
       Cover_Theme,
       Active_Transition_Theme: Overlay?.Theme ?? null,
+      Overlay_Mode: Overlay?.Mode ?? null,
+      Is_Settled: Boolean(Overlay?.Settled),
       Panel:
         Panel_Text_Color === null
           ? null
@@ -722,9 +1133,12 @@ export const Page_Transition_Provider = ({
     [
       Is_Transitioning,
       Is_Covered,
+      Type_Module.Persists_Cover,
       Cover_Is_Dark,
       Cover_Theme,
       Overlay?.Theme,
+      Overlay?.Mode,
+      Overlay?.Settled,
       Panel_Is_Dark,
       Panel_Text_Color,
     ]
@@ -748,7 +1162,6 @@ export const Page_Transition_Provider = ({
             Start_Extra={Layer.Start_Extra}
             Mode={Layer.Mode}
             Configuration={Get_Configuration(Get_Layer_Theme(Layer))}
-            // Alleen de nieuwste overlay mag de transitie afronden.
             On_Open_Done={Layer === Overlay ? Handle_Open_Done : () => {}}
             On_Close_Done={Layer === Overlay ? Finish_Back : () => {}}
           />

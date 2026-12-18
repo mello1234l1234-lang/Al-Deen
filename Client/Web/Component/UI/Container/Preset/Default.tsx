@@ -1,121 +1,28 @@
-import type {
-  Container_Configuration_Map,
-} from "../Types";
+import { Container_Configuration_Map } from "../Types";
 
 export const Default_Container_Configuration: Container_Configuration_Map = {
   Light: {
-    Primary: {
-      BG_Color: "#000000",
-      Text_Color: "#ffffff",
-
-      Border_Color: "#e2e8f000",
-      Border_Width: 1,
-      Border_Radius: 9999,
-
-      Padding: {
-        Top: 16,
-        Right: 16,
-        Bottom: 16,
-        Left: 16,
-      },
-
-      Margin: {
-        Top: 0,
-        Right: 0,
-        Bottom: 0,
-        Left: 0,
-      },
-
-      Gap: 12,
-
-      Has_Border: true,
-    },
-
-    Secondary: {
-      BG_Color: "#f8fafc",
-      Text_Color: "#0f172a",
-
-      Border_Color: "#e2e8f0",
-      Border_Width: 1,
-      Border_Radius: 12,
-
-      Padding: {
-        Top: 12,
-        Right: 12,
-        Bottom: 12,
-        Left: 12,
-      },
-
-      Margin: {
-        Top: 0,
-        Right: 0,
-        Bottom: 0,
-        Left: 0,
-      },
-
-      Gap: 8,
-
-      Has_Border: true,
-    },
+    BG_Color: "#ffffff",
+    Border_Radius: 24,
+    Has_Border: false,
+    Border_Color: "#000000",
+    Shadow: "0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04)",
+    Title_In_Container: true,
+    Title_Position: "Inside",
+    Title_Align: "Right",
+    Padding: { Top: 24, Right: 24, Bottom: 24, Left: 24 },
+    Margin: { Top: 0, Right: 0, Bottom: 0, Left: 0 },
   },
-
   Dark: {
-    // Zelfde als Light (zwarte pil), zodat er visueel niets verandert.
-    Primary: {
-      BG_Color: "#ffffff",
-      Text_Color: "#000000",
-
-      Border_Color: "#ffffff00",
-      Border_Width: 1,
-      Border_Radius: 9999,
-
-      Padding: {
-        Top: 16,
-        Right: 16,
-        Bottom: 16,
-        Left: 16,
-      },
-
-      Margin: {
-        Top: 0,
-        Right: 0,
-        Bottom: 0,
-        Left: 0,
-      },
-
-      Gap: 12,
-
-      Has_Border: true,
-    },
-
-    // Kleuren sluiten aan op Button Dark Secondary.
-    Secondary: {
-      BG_Color: "#1e293b",
-      Text_Color: "#f8fafc",
-
-      Border_Color: "#334155",
-      Border_Width: 1,
-      Border_Radius: 12,
-
-      Padding: {
-        Top: 12,
-        Right: 12,
-        Bottom: 12,
-        Left: 12,
-      },
-
-      Margin: {
-        Top: 0,
-        Right: 0,
-        Bottom: 0,
-        Left: 0,
-      },
-
-      Gap: 8,
-
-      Has_Border: true,
-    },
+    BG_Color: "#010101",
+    Border_Radius: 24,
+    Has_Border: false,
+    Border_Color: "rgb(255, 255, 255)",
+    Shadow: "0 1px 3px rgba(0, 0, 0, 0.4)",
+    Title_In_Container: true,
+    Title_Position: "Inside",
+    Title_Align: "Center",
+    Padding: { Top: 24, Right: 24, Bottom: 24, Left: 24 },
+    Margin: { Top: 0, Right: 0, Bottom: 0, Left: 0 },
   },
 };
-
-export default Default_Container_Configuration;

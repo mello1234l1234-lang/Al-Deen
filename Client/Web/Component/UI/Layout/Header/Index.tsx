@@ -40,7 +40,7 @@ import {
   Nav_History,
   Use_Nav_History_Tracker,
 } from "@/Hook/Use-Nav-History";
-import { Mobile_Settings_Store } from "@Web/Page/Settings/Layout/Mobile";
+import { Mobile_Settings_Store, Settings_Origin } from "@Web/Page/Settings/Layout/Mobile";
 import { Try_Handle_Back } from "@/Hook/Use-Back-Handler";
 import { Use_Transition_Navigate } from "@Web/Component/UI/Page_Transition/Provider";
 
@@ -202,6 +202,13 @@ export const Header = memo(function Header({
     Set_Is_Aid_Open(false);
   }, [Location_Data.pathname]);
 
+  // Onthoud de laatste pagina buiten Settings, voor de terugknop in Settings.
+  useEffect(() => {
+    if (!Is_Settings_Path) {
+      Settings_Origin.Set(Location_Data.pathname + Location_Data.search);
+    }
+  }, [Is_Settings_Path, Location_Data.pathname, Location_Data.search]);
+
   useEffect(() => {
     const Handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -283,6 +290,13 @@ export const Header = memo(function Header({
       return;
     }
 
+    // Desktop: Settings is één geheel. Terug gaat direct naar waar je
+    // vandaan kwam, niet langs elke categorie die je bekeek.
+    if (Is_Settings_Path) {
+      navigate(Settings_Origin.Get() ?? "/");
+      return;
+    }
+
     if (Is_Home) return;
 
     const target = Nav_History.Pop_Distinct(
@@ -309,6 +323,7 @@ export const Header = memo(function Header({
   }, [
     Is_Search_Mode,
     Is_Mobile_Settings_Open,
+    Is_Settings_Path,
     Is_Home,
     navigate,
     Location_Data.pathname,
@@ -376,8 +391,9 @@ export const Header = memo(function Header({
   const Handle_Donate_Click = useCallback(
     (Event?: React.MouseEvent<HTMLElement>) => {
       const Element = Event?.currentTarget ?? null;
-      Transition_Navigate("/Donate", Element, "Donate", {
+      Transition_Navigate("/Donate", Element, "", {
         Theme: Resolved_Theme,
+        Icon: <Heart size={Header_Icon_Size} />,
       });
     },
     [Transition_Navigate, Resolved_Theme]
@@ -386,8 +402,9 @@ export const Header = memo(function Header({
   const Handle_Settings_Click = useCallback(
     (Event?: React.MouseEvent<HTMLElement>) => {
       const Element = Event?.currentTarget ?? null;
-      Transition_Navigate("/Settings", Element, "Settings", {
+      Transition_Navigate("/Settings", Element, "", {
         Theme: Resolved_Theme,
+        Icon: <Settings size={Header_Icon_Size} />,
       });
     },
     [Transition_Navigate, Resolved_Theme]
@@ -516,6 +533,7 @@ export const Header = memo(function Header({
   return (
     <header
       ref={Header_Ref}
+      data-app-header
       className={Class_Names(
         "fixed top-0 left-0 right-0 z-50 transition-all duration-300 flex justify-between items-center px-4 pt-4 isolate",
         Aid_Path && Is_Aid_Open && "max-sm:px-0 max-sm:pt-0 max-sm:pb-0",
